@@ -974,7 +974,7 @@ function viewScan(){
     out+=`<div class="reveal">${scanSuggHtml(sc)}
       ${sc.editing||!b.naam?scanFields(sc,b)
       :`<div><div class="origin">${esc([b.plaats,b.land].filter(Boolean).join(", ")||"Herkomst onbekend")}</div><div class="big-name">${esc(b.naam)}</div><p class="muted">${esc([b.brouwerij,b.stijl,b.abv?String(b.abv).replace(".",",")+"%":""].filter(Boolean).join(" · "))}</p>${tempFor(b.stijl||catMatch(b)?.stijl)?`<p class="note" style="margin-top:6px">Schenk op ${tempTag(b.stijl||catMatch(b)?.stijl)}</p>`:""}</div>
-        ${sc.fromCat?`<p class="note ok-note">✓ Gegevens ingevuld uit de bierlijst</p>`:""}<button class="linkbtn" id="edit-beer" style="align-self:flex-start">Klopt niet? Aanpassen</button>`}
+        ${sc.fromCat?`<p class="note ok-note">✓ Gegevens ingevuld uit de bierlijst</p>`:""}<button class="linkbtn" id="edit-beer" style="align-self:flex-start">Klopt niet? Aanpassen</button>${scanAltHtml(sc)}`}
       <button class="btn amber" id="start" ${S.canWrite&&S.db?"":"disabled"}>${S.next&&S.next.blind?`Start blind als Bier ${blindNr()}`:"Start proeverij en stuur vragenlijst"}</button>
       ${S.next&&S.next.blind?`<p class="note"><b>Blind proeven:</b> de anderen zien alleen <b>Bier ${blindNr()}</b>, tot jij het bier onthult.</p>`:""}
       <p class="note">Iedereen in de groep ziet de proeverij verschijnen. Wie de pagina open heeft krijgt meteen een melding.</p></div>`;
@@ -2193,22 +2193,22 @@ const OCR_LAND={"belgium":"België","belgie":"België","belgique":"België","ned
 function lev(a,b,max){if(Math.abs(a.length-b.length)>max)return max+1;let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];let m=i;for(let j=1;j<=b.length;j++){c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));m=Math.min(m,c[j])}if(m>max)return max+1;p=c}return p[b.length]}
 const tri3=s=>{const o=new Set(),x="  "+s+" ";for(let i=0;i<x.length-2;i++)o.add(x.slice(i,i+3));return o};
 let CAT_DF=null,CAT_DFN=0;
-function catDF(){if(CAT_DF&&CAT_DFN===S.catalog.length)return CAT_DF;const d={};S.catalog.forEach(c=>new Set(nrm(c.naam+" "+c.brouwerij).split(" ")).forEach(w=>d[w]=(d[w]||0)+1));CAT_DFN=S.catalog.length;return CAT_DF=d}
-function catSuggest(text,n=8){
+function catDF(){if(CAT_DF&&CAT_DFN===S.catalog.length)return CAT_DF;const d={};S.catalog.forEach(c=>new Set(nrm(c.naam+" "+(c.alias||"")+" "+c.brouwerij).split(" ")).forEach(w=>d[w]=(d[w]||0)+1));CAT_DFN=S.catalog.length;return CAT_DF=d}
+function catSuggest(text,n=8,withScore=false){
   const DF=catDF(),idf=t=>Math.min(1,2.2/Math.log2(2+(DF[t]||0)));
   const T=" "+nrm(text)+" ";const toks=[...new Set(T.trim().split(" ").filter(w=>w.length>=3&&!/^\d+$/.test(w)&&!OCR_STOP.has(w)))];if(!toks.length)return [];
   const lands=Object.entries(OCR_LAND).filter(([k])=>T.includes(" "+k+" ")).map(([,v])=>v);const tt=tri3(T.trim());const res=[];
-  S.catalog.forEach((c,i)=>{const F=[[nrm(c.naam).split(" "),3],[nrm(c.brouwerij).split(" "),3],[nrm(c.plaats||"").split(" "),.7],[nrm(c.stijl||"").split(" "),.4]];let s=0;
+  S.catalog.forEach((c,i)=>{const F=[[nrm(c.naam+" "+(c.alias||"")).split(" "),3],[nrm(c.brouwerij).split(" "),3],[nrm(c.plaats||"").split(" "),.7],[nrm(c.stijl||"").split(" "),.4]];let s=0;
     for(const t of toks){let best=0;for(const [ws,wt] of F)for(const w of ws){if(w.length<3)continue;
       if(w===t)best=Math.max(best,wt);else if(w.length>=5&&t.length>=3&&(w.endsWith(t)||w.startsWith(t)))best=Math.max(best,wt*.6);else if(t.length>=5&&w.length>=5&&lev(w,t,w.length>=8?2:1)<=(w.length>=8?2:1))best=Math.max(best,wt*.8)}
       s+=best*idf(t)}
     if(s<=0)return;if(lands.length)s+=lands.includes(c.land)?1:-1;
-    const tn=tri3(nrm(c.naam));let hh=0;tn.forEach(g=>{if(tt.has(g))hh++});s+=1.5*hh/Math.max(4,tn.size);res.push([s,i])});
+    const tn=tri3(nrm(c.alias||c.naam));let hh=0;tn.forEach(g=>{if(tt.has(g))hh++});s+=1.5*hh/Math.max(4,tn.size);res.push([s,i])});
   res.sort((a,b)=>b[0]-a[0]);const top=res.length?res[0][0]:0;
-  return res.filter(x=>x[0]>=Math.max(2,top*.45)).slice(0,n).map(x=>x[1]);
+  const out=res.filter(x=>x[0]>=Math.max(2,top*.45)).slice(0,n);return withScore?out:out.map(x=>x[1]);
 }
 function catSearch(q,n=8){const ts=nrm(q).split(" ").filter(Boolean);if(!ts.length)return [];const out=[];
-  S.catalog.forEach((c,i)=>{const hay=nrm([c.naam,c.brouwerij,c.plaats,c.land,c.stijl].join(" "));if(ts.every(t=>hay.includes(t))){const nm=nrm(c.naam+" "+c.brouwerij);out.push([(nm.startsWith(ts[0])?0:1)+(nm.includes(ts.join(" "))?0:.5),i])}});
+  S.catalog.forEach((c,i)=>{const hay=nrm([c.naam,c.alias,c.brouwerij,c.plaats,c.land,c.stijl].join(" "));if(ts.every(t=>hay.includes(t))){const nm=nrm(c.naam+" "+c.brouwerij);out.push([(nm.startsWith(ts[0])?0:1)+(nm.includes(ts.join(" "))?0:.5),i])}});
   return out.sort((a,b)=>a[0]-b[0]||S.catalog[a[1]].naam.localeCompare(S.catalog[b[1]].naam,"nl")).slice(0,n).map(x=>x[1])}
 function ocrWords(t){const seen=new Set(),out=[];String(t||"").split(/\s+/).forEach(w=>{const x=w.replace(/[^A-Za-zÀ-ÿ0-9'-]/g,"");if(x.length>=3&&/[A-Za-zÀ-ÿ]{3}/.test(x)&&!seen.has(x.toLowerCase())){seen.add(x.toLowerCase());out.push(x)}});return out.slice(0,10).join(" · ")}
 let OCR_P=null;
@@ -2223,6 +2223,8 @@ function scanEnrich(sc){const b=sc.beer;if(!b||!b.naam)return;const c=catMatch(b
 function suggRow(i){const c=S.catalog[i];if(!c)return "";const pr=priceFor(c);return `<button type="button" class="sugg-row" data-pick="${i}"><span class="thumb ph glassbox mini">${glassSvg(c.stijl)}</span><span class="row-main"><b>${esc(c.naam)}</b><span>${esc(origin(c))}</span><span class="when mono">${esc([c.stijl,c.abv?String(c.abv).replace(".",",")+"%":""].filter(Boolean).join(" · "))}</span></span><span class="mono sugg-p">${pr?"± "+euro((pr.lo+pr.hi)/2):""}</span></button>`}
 function scanSuggHtml(sc){if(!sc.sugg||!sc.sugg.length)return "";
   return `<div class="sugg"><b>Bedoel je een van deze bieren?</b><p class="note">Tik op het juiste bier: alle gegevens worden dan ingevuld.</p>${sc.ocrWords?`<p class="note">Herkend op het etiket: <span class="mono">${esc(sc.ocrWords)}</span></p>`:""}<div class="sugg-list">${sc.sugg.map(suggRow).join("")}</div></div>`}
+function scanAltHtml(sc){const b=sc.beer;const alt=(sc.alt||[]).filter(i=>{const c=S.catalog[i];return c&&!(b&&c.naam===b.naam&&c.brouwerij===b.brouwerij)});if(!alt.length||sc.editing)return "";
+  return `<div class="sugg"><b>Niet het goede bier?</b><p class="note">Tik op het juiste bier, dan worden de gegevens aangepast.</p>${sc.ocrWords?`<p class="note">Herkend op het etiket: <span class="mono">${esc(sc.ocrWords)}</span></p>`:""}<div class="sugg-list">${alt.map(suggRow).join("")}</div></div>`}
 function scanFields(sc,b){const stijlen=[...new Set(S.catalog.map(c=>c.stijl).filter(Boolean))].sort((x,y)=>x.localeCompare(y,"nl"));
   return `<div class="fields">
     <label>Zoek in de bierlijst<input type="search" id="f-zoek" autocomplete="off" placeholder="Typ een paar letters van de naam of brouwerij" value="${esc(sc.q||"")}"></label>
@@ -2240,13 +2242,15 @@ function bindScan2(){document.querySelectorAll("[data-pick]").forEach(b=>b.oncli
   const z=$("#f-zoek");if(z)z.oninput=()=>{S.scan.q=z.value;const box=$("#f-zoek-res");if(box){box.innerHTML=z.value.trim().length>=2?catSearch(z.value).map(suggRow).join(""):"";box.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>pickBeer(+b.dataset.pick))}}}
 
 async function onPhoto(file){
-  const sc=S.scan; sc.error=""; sc.beer=null; sc.editing=false; sc.sugg=null; sc.fromCat=false; sc.ocrWords=""; sc.q="";
+  const sc=S.scan; sc.error=""; sc.beer=null; sc.editing=false; sc.sugg=null; sc.fromCat=false; sc.ocrWords=""; sc.q=""; sc.alt=null;
   let img; try{img=await loadImg(file)}catch(e){sc.error="Deze foto kan niet worden geopend. Probeer een JPG of PNG.";render();return}
   const big=toCanvas(img,1280); sc.preview=big.toDataURL("image/jpeg",0.8); sc.thumb=squareThumb(img,280);
   if(!S.sample){sc.status="busy";render();let txt="";try{txt=await withTimeout(ocrText(big),60000)}catch(e){}
     sc.status="idle";sc.beer={naam:"",brouwerij:"",plaats:"",land:""};sc.editing=true;
-    sc.ocrWords=ocrWords(txt);sc.sugg=txt?catSuggest(txt):[];
-    if(!sc.sugg.length)sc.error=txt.trim()?"Op het etiket is geen bier uit de bierlijst herkend. Zoek het bier hieronder of vul het zelf in.":"Het etiket kon niet automatisch gelezen worden. Zoek het bier hieronder of vul het zelf in.";
+    sc.ocrWords=ocrWords(txt);const hits=txt?catSuggest(txt,8,true):[];
+    if(hits.length){const c=S.catalog[hits[0][1]];sc.beer={...c,omschrijving:""};sc.editing=false;sc.fromCat=true;sc.alt=hits.slice(1).map(x=>x[1]);render();return}
+    sc.sugg=[];
+    if(!hits.length)sc.error=txt.trim()?"Op het etiket is geen bier uit de bierlijst herkend. Zoek het bier hieronder of vul het zelf in.":"Het etiket kon niet automatisch gelezen worden. Zoek het bier hieronder of vul het zelf in.";
     render();return}
   sc.status="busy"; render();
   const blob=await new Promise(r=>big.toBlob(r,"image/jpeg",0.85));
@@ -2307,7 +2311,7 @@ async function startTasting(){
   if(c){if(!b.stijl)b.stijl=c.stijl;if(!b.abv)b.abv=c.abv;if(!b.smaken?.length)b.smaken=c.smaken;if(!b.brouwerij)b.brouwerij=c.brouwerij;if(!b.land)b.land=c.land;if(!b.plaats)b.plaats=c.plaats}
   const btn=$("#start"); btn.disabled=true; btn.textContent="Versturen…";
   try{const tid=await createTasting(b,sc.thumb);
-    S.scan={status:"idle",preview:null,blob:null,thumb:null,beer:null,editing:false,error:"",sugg:null,fromCat:false,q:""};
+    S.scan={status:"idle",preview:null,blob:null,thumb:null,beer:null,editing:false,error:"",sugg:null,alt:null,fromCat:false,q:""};
     open(tid); toast("Vragenlijst verstuurd naar de groep");
   }catch(e){btn.disabled=false;btn.textContent="Start proeverij en stuur vragenlijst";sc.error=writeErr(e);render()}
 }
