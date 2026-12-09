@@ -1666,6 +1666,24 @@ function avondText(k){
   if(S.next?.naam){L.push("");L.push(`🎡 Volgende thema: ${S.next.naam}`);if(S.next.datum)L.push(`📅 Volgende proeverij: ${fmtWhen(S.next.datum)}`)}
   return L.join("\n");
 }
+/* ---------- uitslag als CSV: één regel per ingevulde vragenlijst; puntkomma en decimale komma voor Nederlandse Excel ---------- */
+function uitslagCsv(ts){
+  const tr=x=>(typeof T==="function"&&T(x))||x, num=x=>typeof x==="number"&&x>0?String(x).replace(".",","):"";
+  const cell=v=>{v=String(v??"");if(/^[=+\-@]/.test(v))v="'"+v;return /[;"\n\r]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
+  const rows=[["Datum","Bier","Brouwerij","Stijl","Land","Blind","Proever","Cijfer","Treffers %","Treffers","Kleur","Helderheid","Schuim","Aroma-intensiteit","Zoet","Bitter","Zuur","Body","Koolzuur","Afdronk","Geur","Smaak","Opmerking"].map(tr)];
+  [...ts].sort((a,b)=>(a.at||0)-(b.at||0)).forEach(t=>{const b=t.masked?{}:beerOf(t),d=new Set(b.smaken||[]);
+    answersFor(t.id).forEach(a=>{const c=t.masked?null:closeness(a,d);
+      rows.push([avondKey(t.at),t.naam,t.brouwerij||b.brouwerij||"",tr(b.stijl||""),tr(t.land||b.land||""),tr(t.blind?"Ja":"Nee"),plainName(a.uid),num(a.score),c?c.pct:"",c?c.hits:"",
+        tr((COLORS.find(x=>x.k===a.kleur)||{}).n||a.kleur||""),tr(a.helderheid||""),tr(a.schuim||""),a.aromaInt||"",a.zoet||"",a.bitter||"",a.zuur||"",a.body||"",a.koolzuur||"",tr(a.afdronk||""),
+        (a.aroma||[]).map(tr).join(", "),(a.smaak||[]).map(tr).join(", "),a.opmerking||""])})});
+  return "﻿"+rows.map(r=>r.map(cell).join(";")).join("\r\n");
+}
+async function saveCsv(name,data,say){
+  const dl=await window.claude?.use?.("downloads").catch(()=>null);
+  if(dl){try{await dl.save({filename:name,data});say("Opgeslagen. Open het bestand in Excel.");return}catch(e){}}
+  try{const u=URL.createObjectURL(new Blob([data],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);say("Gedownload. Open het bestand in Excel.")}
+  catch(e){say("Downloaden lukt hier niet.")}
+}
 function avondenHtml(){
   const list=avonden();if(!list.length)return "";
   return `<section><h3>Proefavonden</h3><div class="list">${list.map(({k,ts})=>{const st=avondStats(ts);
@@ -1687,7 +1705,7 @@ function viewAvond(k){
     return `<button class="row-btn" data-open="${esc(t.id)}">${thumbHtml(t.thumb,t.naam,"",beerOf(t).stijl)}<div class="row-main"><b>${top?crownName(esc(t.naam)):esc(t.naam)}</b><span>${esc(origin(t))}</span></div>${b?`<span class="pill done">${fmt(b.avg)} · ${b.n}×</span>`:`<span class="pill todo">Geen cijfer</span>`}</button>`}).join("")}</div></div>
   <div class="panel"><h3>Uitslag delen</h3><p class="note">Kopieer de uitslag en plak hem in je groepsapp.</p>
     <textarea id="share-text" readonly rows="10">${esc(avondText(k))}</textarea>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn amber" id="copy-share">Uitslag kopiëren</button><span class="note" id="copy-note"></span></div></div>`;
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn amber" id="copy-share">Uitslag kopiëren</button><button class="btn ghost" id="csv-avond">CSV downloaden</button><span class="note" id="copy-note"></span></div></div>`;
 }
 
 /* ---------- badges ---------- */
@@ -1981,6 +1999,7 @@ function viewResultsTab(){
   ${winsHtml()}
   ${profileHtml()}
   <div class="panel map-teaser"><div class="badges-head"><h3>Wereldkaart</h3><span class="note">${mapData().length} ${mapData().length===1?"land":"landen"} geproefd</span></div><button class="btn ghost small" data-go="map" style="align-self:flex-start">Bekijk de kaart per regio →</button></div>
+  <div class="panel"><h3>Exporteren</h3><p class="note">Alle ingevulde vragenlijsten in één bestand, te openen in Excel.</p><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn ghost small" id="csv-all">Alle uitslagen als CSV</button><span class="note" id="csv-note"></span></div></div>
   ${rankingHtml(globalRanking(),"Beste proevers","Gemiddelde treffer-score over alle geproefde bieren: hoeveel van je gekozen geur- en smaaktermen in de omschrijving staan.")}
   ${topHtml}
   ${avondenHtml()}
@@ -2105,6 +2124,8 @@ function bind(){
   const ts=$("#tour-start"); if(ts)ts.onclick=()=>{window.scrollTo(0,0);setTimeout(runFullTour,800)};
   document.querySelectorAll("[data-avond]").forEach(b=>b.onclick=()=>{S.avond=b.dataset.avond;render();window.scrollTo(0,0)});
   document.querySelectorAll("[data-avond-close]").forEach(b=>b.onclick=()=>{S.avond=null;render()});
+  const csA=$("#csv-avond"); if(csA)csA.onclick=()=>{const ts=(avonden().find(a=>a.k===S.avond)||{}).ts||[];saveCsv(`bierproeverij-uitslag-${S.avond}.csv`,uitslagCsv(ts),m=>{const n=$("#copy-note");if(n)n.textContent=m})};
+  const csB=$("#csv-all"); if(csB)csB.onclick=()=>saveCsv(`bierproeverij-uitslagen-${avondKey(Date.now()+6*3600e3)}.csv`,uitslagCsv(S.tastings),m=>{const n=$("#csv-note");if(n)n.textContent=m});
   const cs2=$("#copy-share"); if(cs2)cs2.onclick=async()=>{const ta=$("#share-text"),note=$("#copy-note");ta.value=avondText(S.avond);
     try{await navigator.clipboard.writeText(ta.value);note.textContent="Gekopieerd. Plak het in je groepsapp."}
     catch(e){ta.focus();ta.select();note.textContent="Tekst geselecteerd. Kopieer met je telefoon of Ctrl+C."}};
