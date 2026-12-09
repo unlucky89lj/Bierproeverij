@@ -175,6 +175,7 @@ input[type=range]{width:100%;accent-color:var(--amber)}
 .legend i.me{width:3px;height:12px;background:var(--ink)}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:14px}
 .panel.described{border-color:var(--hop);border-style:dashed}
+.guesses{display:flex;flex-direction:column}.guess{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.guess:last-child{border-bottom:0}.guess>b{margin-left:auto;font-weight:600}
 .offs{display:grid;gap:8px}.off{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);font-size:14px}.off b{display:flex;justify-content:space-between;gap:8px}
 .comments{display:flex;flex-direction:column;gap:12px}
 .comment{display:grid;grid-template-columns:auto 1fr;gap:10px}
@@ -1501,7 +1502,7 @@ function viewTasting(tid){
   if(t.masked){const h=`<button class="linkbtn back" data-back>← Proeverijen</button>
     <div class="hero-beer"><div class="thumb ph glassbox blind-num">${t.nr||"?"}</div><div style="min-width:0"><div class="origin">Blind proeven</div><div class="big-name">${esc(t.naam)}</div><p class="muted">Naam en herkomst blijven geheim tot ${nameSpan(t.by)} de bieren onthult.</p></div></div>`;
     if(!mine)return h+viewForm(tid,null);
-    return h+`<div class="panel"><h3>Opgeslagen</h3><p class="muted">Je antwoorden voor ${esc(t.naam)} zijn opgeslagen. De uitslag, het bier en wie het best proefde zie je zodra de bieren onthuld zijn.</p></div>`}
+    return h+`<div class="panel"><h3>Opgeslagen</h3><p class="muted">Je antwoorden voor ${esc(t.naam)} zijn opgeslagen. De uitslag, het bier en wie het best proefde zie je zodra de bieren onthuld zijn.</p>${mine.stijlGok?`<p><span>Jouw stijlgok</span>: <b>${esc(mine.stijlGok)}</b></p>`:""}</div>`}
   const rv=canReveal(t)?`<div class="reveal-box"><p class="note"><b>Blind proeven:</b> de anderen zien dit als <b>Bier ${t.nr||"?"}</b>.</p><div class="next-act"><button class="btn amber small" data-reveal="${esc(t.id)}">Dit bier onthullen</button>${(S.tRaw||[]).filter(x=>canReveal(x)&&avondKey(x.at)===avondKey(t.at)).length>1?`<button class="btn ghost small" data-reveal-all="${esc(avondKey(t.at))}">Alle bieren van deze avond onthullen</button>`:""}</div></div>`:"";
   const head=`<button class="linkbtn back" data-back>← Proeverijen</button>${rv}
     <div class="hero-beer">${thumbHtml(t.thumb,t.naam,"",beerOf(t).stijl)}<div style="min-width:0"><div class="origin">${esc([t.plaats,t.land].filter(Boolean).join(", "))}</div><div class="big-name">${esc(t.naam)}</div><p class="muted">${esc(t.brouwerij||"")}</p>${tempFor(beerOf(t).stijl)?`<p class="note" style="margin-top:6px">Schenk op ${tempTag(beerOf(t).stijl)}</p>`:""}${pairFor(beerOf(t).stijl)?`<p style="margin-top:4px">${pairLine(beerOf(t).stijl)}</p>`:""}</div></div>`;
@@ -1529,6 +1530,9 @@ function viewForm(tid,mine){
     <div class="q"><div class="q-head"><h3>4 · Mondgevoel</h3></div>
       ${scaleRow("body",d.body)}${scaleRow("koolzuur",d.koolzuur)}
       <div class="sub"><label>Afdronk</label>${chipGroup("afdronk",["Kort","Middel","Lang"],d.afdronk)}</div></div>
+    ${tq&&tq.masked?`<div class="q"><div class="q-head"><h3>Stijl raden</h3><span class="mono">blind</span></div>
+      <div class="sub"><label for="stijlgok">Welke stijl denk je dat dit is?</label><select id="stijlgok"><option value="">Geen idee</option>${guessOptions(d.stijlGok)}</select>
+      <p class="note">Na het onthullen zie je wie de stijl goed had. Dezelfde stijlgroep telt als bijna.</p></div></div>`:""}
     <div class="q"><div class="q-head"><h3>5 · Eindoordeel</h3><span class="mono">0,25 – 5</span></div>
       <div style="display:flex;align-items:center;gap:16px"><output class="score-out" id="score-out">${fmt(d.score)}</output><input type="range" id="score" min="0.25" max="5" step="0.25" value="${d.score}" aria-label="Score"></div>
       <div class="sub"><label for="opmerking">Opmerking voor de groep</label><textarea id="opmerking" placeholder="Wat viel je op?">${esc(d.opmerking)}</textarea></div>
@@ -1686,6 +1690,21 @@ function avondText(k){
   if(S.next?.naam){L.push("");L.push(`🎡 Volgende thema: ${S.next.naam}`);if(S.next.datum)L.push(`📅 Volgende proeverij: ${fmtWhen(S.next.datum)}`)}
   return L.join("\n");
 }
+/* ---------- stijl raden bij blind proeven: goed = zelfde stijl, bijna = zelfde stijlgroep ---------- */
+function guessOptions(sel){const seen=new Set();
+  const grp=GROUPS.map(([g,l])=>{const o=l.filter(s=>STYLE_NAMES.includes(s)&&!seen.has(s));o.forEach(s=>seen.add(s));return [g,o]}).filter(([,o])=>o.length);
+  const rest=STYLE_NAMES.filter(s=>!seen.has(s)).sort((a,b)=>a.localeCompare(b,"nl"));if(rest.length)grp.push(["Overig",rest]);
+  return grp.map(([g,o])=>`<optgroup label="${esc(g)}">${o.map(s=>`<option value="${esc(s)}"${s===sel?" selected":""}>${esc(s)}</option>`).join("")}</optgroup>`).join("")}
+function guessGrade(gok,stijl){const a=styleKey(gok)||gok,b=styleKey(stijl)||stijl;if(!a||!b)return "";if(a===b)return "goed";return GROUPS.some(([,l])=>l.includes(a)&&l.includes(b))?"bijna":"fout"}
+function guessHtml(t,as){if(!t.blind||t.masked)return "";const st=beerOf(t).stijl||t.stijl||"";
+  const gs=as.filter(a=>typeof a.stijlGok==="string"&&a.stijlGok).map(a=>({a,g:guessGrade(a.stijlGok,st)})).filter(x=>x.g);if(!gs.length)return "";
+  const rk={goed:0,bijna:1,fout:2},sym={goed:"✓",bijna:"≈",fout:"✗"},lbl={goed:"Goed",bijna:"Bijna",fout:"Fout"};gs.sort((x,y)=>rk[x.g]-rk[y.g]);
+  return `<div class="panel"><h3>Stijl raden</h3><p class="muted"><span>De juiste stijl</span>: <b>${esc(st)}</b></p><div class="guesses">${gs.map(({a,g})=>`<div class="guess g-${g}"><span>${who(a.uid)}</span><b>${esc(a.stijlGok)}</b><span class="pill ${g==="fout"?"todo":"done"}"><span class="mono">${sym[g]}</span> <span>${lbl[g]}</span></span></div>`).join("")}</div></div>`}
+function guessRankHtml(ts){const p={};
+  ts.forEach(t=>{if(!t.blind||t.masked)return;const st=beerOf(t).stijl||t.stijl||"";answersFor(t.id).forEach(a=>{if(typeof a.stijlGok!=="string"||!a.stijlGok)return;const g=guessGrade(a.stijlGok,st);if(!g)return;
+    const r=p[a.uid]=p[a.uid]||{uid:a.uid,n:0,goed:0,bijna:0};r.n++;if(g==="goed")r.goed++;if(g==="bijna")r.bijna++})});
+  const rows=Object.values(p).map(r=>({uid:r.uid,pct:Math.round(100*(r.goed+r.bijna/2)/r.n),goed:r.goed,sub:`${r.goed} goed · ${r.bijna} bijna · ${r.n} geraden`})).sort((a,b)=>b.pct-a.pct||b.goed-a.goed);
+  return rankingHtml(rows,"Stijl raden","Bij blind proeven: goed telt als 1, bijna (zelfde stijlgroep) als een half.")}
 /* ---------- meest omstreden bier: grootste spreiding in de cijfers, minstens 3 cijfers ---------- */
 function omstreden(ts){
   const g={};ts.forEach(t=>{const x=g[t.beerKey||t.id]=g[t.beerKey||t.id]||{t,as:[]};answersFor(t.id).forEach(a=>{if(typeof a.score==="number"&&a.score>0)x.as.push(a)})});
@@ -1699,12 +1718,12 @@ function omstredenHtml(ts){const o=omstreden(ts);if(!o)return "";
 function uitslagCsv(ts){
   const tr=x=>(typeof T==="function"&&T(x))||x, num=x=>typeof x==="number"&&x>0?String(x).replace(".",","):"";
   const cell=v=>{v=String(v??"");if(/^[=+\-@]/.test(v))v="'"+v;return /[;"\n\r]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
-  const rows=[["Datum","Bier","Brouwerij","Stijl","Land","Blind","Proever","Cijfer","Treffers %","Treffers","Kleur","Helderheid","Schuim","Aroma-intensiteit","Zoet","Bitter","Zuur","Body","Koolzuur","Afdronk","Geur","Smaak","Bijsmaken","Opmerking"].map(tr)];
+  const rows=[["Datum","Bier","Brouwerij","Stijl","Land","Blind","Proever","Cijfer","Treffers %","Treffers","Kleur","Helderheid","Schuim","Aroma-intensiteit","Zoet","Bitter","Zuur","Body","Koolzuur","Afdronk","Geur","Smaak","Bijsmaken","Stijlgok","Opmerking"].map(tr)];
   [...ts].sort((a,b)=>(a.at||0)-(b.at||0)).forEach(t=>{const b=t.masked?{}:beerOf(t),d=new Set(b.smaken||[]);
     answersFor(t.id).forEach(a=>{const c=t.masked?null:closeness(a,d);
       rows.push([avondKey(t.at),t.naam,t.brouwerij||b.brouwerij||"",tr(b.stijl||""),tr(t.land||b.land||""),tr(t.blind?"Ja":"Nee"),plainName(a.uid),num(a.score),c?c.pct:"",c?c.hits:"",
         tr((COLORS.find(x=>x.k===a.kleur)||{}).n||a.kleur||""),tr(a.helderheid||""),tr(a.schuim||""),a.aromaInt||"",a.zoet||"",a.bitter||"",a.zuur||"",a.body||"",a.koolzuur||"",tr(a.afdronk||""),
-        (a.aroma||[]).map(tr).join(", "),(a.smaak||[]).map(tr).join(", "),(Array.isArray(a.bijsmaak)?a.bijsmaak:[]).map(tr).join(", "),a.opmerking||""])})});
+        (a.aroma||[]).map(tr).join(", "),(a.smaak||[]).map(tr).join(", "),(Array.isArray(a.bijsmaak)?a.bijsmaak:[]).map(tr).join(", "),t.masked?"":tr(typeof a.stijlGok==="string"?a.stijlGok:""),a.opmerking||""])})});
   return "﻿"+rows.map(r=>r.map(cell).join(";")).join("\r\n");
 }
 async function saveCsv(name,data,say){
@@ -1733,6 +1752,7 @@ function viewAvond(k){
   <div class="panel"><h3>Bieren van de avond</h3><div class="list">${ts.map(t=>{const b=st.beers.find(x=>x.t.id===t.id),top=st.beers[0]&&st.beers[0].t.id===t.id;
     return `<button class="row-btn" data-open="${esc(t.id)}">${thumbHtml(t.thumb,t.naam,"",beerOf(t).stijl)}<div class="row-main"><b>${top?crownName(esc(t.naam)):esc(t.naam)}</b><span>${esc(origin(t))}</span></div>${b?`<span class="pill done">${fmt(b.avg)} · ${b.n}×</span>`:`<span class="pill todo">Geen cijfer</span>`}</button>`}).join("")}</div></div>
   ${omstredenHtml(ts)}
+  ${guessRankHtml(ts)}
   <div class="panel"><h3>Uitslag delen</h3><p class="note">Kopieer de uitslag en plak hem in je groepsapp.</p>
     <textarea id="share-text" readonly rows="10">${esc(avondText(k))}</textarea>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn amber" id="copy-share">Uitslag kopiëren</button><button class="btn ghost" id="csv-avond">CSV downloaden</button><span class="note" id="copy-note"></span></div></div>`;
@@ -2031,6 +2051,7 @@ function viewResultsTab(){
   <div class="panel map-teaser"><div class="badges-head"><h3>Wereldkaart</h3><span class="note">${mapData().length} ${mapData().length===1?"land":"landen"} geproefd</span></div><button class="btn ghost small" data-go="map" style="align-self:flex-start">Bekijk de kaart per regio →</button></div>
   <div class="panel"><h3>Exporteren</h3><p class="note">Alle ingevulde vragenlijsten in één bestand, te openen in Excel.</p><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn ghost small" id="csv-all">Alle uitslagen als CSV</button><span class="note" id="csv-note"></span></div></div>
   ${rankingHtml(globalRanking(),"Beste proevers","Gemiddelde treffer-score over alle geproefde bieren: hoeveel van je gekozen geur- en smaaktermen in de omschrijving staan.")}
+  ${guessRankHtml(S.tastings)}
   ${topHtml}
   ${omstredenHtml(S.tastings)}
   ${avondenHtml()}
@@ -2057,6 +2078,7 @@ function viewResults(t,mine){
     ${tags.length?`<div><h3>Geproefd door de groep</h3><div class="chips">${tags.map(([x,n])=>`<span class="chip ${described.has(x)?"match":""}" style="cursor:default">${esc(x)} <span class="mono">${n}</span></span>`).join("")}</div><p class="note" style="margin-top:8px">Groen = staat ook in de officiële omschrijving.</p></div>`:""}
     ${offHtml(as)}
   </div>
+  ${guessHtml(t,as)}
   ${rankingHtml(as.map(a=>({uid:a.uid,...(closeness(a,described)||{hits:0,pct:0})})).filter(()=>described.size).map(r=>({...r,sub:`${r.hits} van ${described.size} smaken`})).sort((a,b)=>b.pct-a.pct||b.hits-a.hits),"Wie proefde het best?","Score: hoeveel van jouw gekozen geur- en smaaktermen in de omschrijving staan, met aftrek voor termen die er niet in staan. De lijst groeit mee zodra meer proevers insturen.")}
   <div class="panel described"><h3>Zo wordt dit bier omschreven</h3>
     ${b.smaken?.length||b.stijl?`<div class="kv">${b.stijl?`<div><span>Stijl</span><b>${esc(b.stijl)}</b></div>`:""}${b.abv?`<div><span>Alcohol</span><b>${esc(b.abv)}%</b></div>`:""}<div><span>Jouw treffers</span><b>${hits} / ${described.size}</b></div></div>
@@ -2216,6 +2238,7 @@ function bindForm(f){
     d[k]=d[k]===v?0:v; g.querySelectorAll("[data-val]").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.val===d[k]))}));
   const r=$("#score"); r.oninput=()=>{d.score=+r.value;$("#score-out").textContent=fmt(d.score)};
   const o=$("#opmerking"); o.oninput=()=>d.opmerking=o.value.slice(0,1000);
+  const sg=$("#stijlgok"); if(sg)sg.onchange=()=>d.stijlGok=sg.value;
   f.onsubmit=async e=>{e.preventDefault();
     const err=$("#form-err"); const btn=f.querySelector("[type=submit]");
     if(!S.me){err.hidden=false;err.textContent="Log in bij claude.ai om je antwoorden op te slaan.";return}
@@ -2225,6 +2248,7 @@ function bindForm(f){
     btn.disabled=true; btn.textContent="Opslaan…";
     try{const ex=await S.db.doc("answers/"+seg(tid+"__"+S.me)).get();if(ex.exists){upsertLocal(S.answers,{id:ex.id,...ex.data()});delete S.drafts[tid];render();toast("Je had deze vragenlijst al ingevuld.");return}}catch(x){}
     const doc={tid,uid:S.me,kleur:d.kleur,helderheid:d.helderheid,schuim:d.schuim,aromaInt:d.aromaInt,aroma:d.aroma,zoet:d.zoet,bitter:d.bitter,zuur:d.zuur,smaak:d.smaak,bijsmaak:(Array.isArray(d.bijsmaak)?d.bijsmaak:[]).filter(x=>OFF.some(o=>o.k===x)),body:d.body,koolzuur:d.koolzuur,afdronk:d.afdronk,score:d.score,opmerking:d.opmerking,at:Date.now()};
+    const tb=S.tastings.find(x=>x.id===tid);if(tb&&tb.masked&&STYLE_NAMES.includes(d.stijlGok))doc.stijlGok=d.stijlGok;
     try{await S.db.doc("answers/"+seg(tid+"__"+S.me)).set(doc);
       upsertLocal(S.answers,{id:seg(tid+"__"+S.me),...doc});
       delete S.drafts[tid]; S.editing=false; render(); window.scrollTo(0,0);
