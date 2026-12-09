@@ -1660,12 +1660,22 @@ function avondText(k){
   L.push(`🍺 Bierproeverij · ${avondLabel(k)}`);L.push("");
   if(st.rank[0])L.push(`👑 Winnaar van de avond: ${plainName(st.rank[0].uid)} (${st.rank[0].pct}% treffers)`);
   if(st.beers[0])L.push(`🏆 Beste bier: ${st.beers[0].t.naam} (${fmt(st.beers[0].avg)})`);
+  const om=omstreden(ts);if(om)L.push(`🔥 Meest omstreden: ${om.t.naam} (van ${fmt(om.lo.score)} tot ${fmt(om.hi.score)})`);
   L.push("");L.push(`Geproefd (${ts.length}):`);
   ts.forEach((t,i)=>{const b=st.beers.find(x=>x.t.id===t.id);L.push(`${i+1}. ${t.naam}${t.brouwerij?" – "+t.brouwerij:""}${b?` · ${fmt(b.avg)} (${b.n}×)`:" · nog geen cijfer"}`)});
   if(st.rank.length){L.push("");L.push("Wie proefde het best:");st.rank.forEach((r,i)=>L.push(`${i+1}. ${plainName(r.uid)} · ${r.pct}%`))}
   if(S.next?.naam){L.push("");L.push(`🎡 Volgende thema: ${S.next.naam}`);if(S.next.datum)L.push(`📅 Volgende proeverij: ${fmtWhen(S.next.datum)}`)}
   return L.join("\n");
 }
+/* ---------- meest omstreden bier: grootste spreiding in de cijfers, minstens 3 cijfers ---------- */
+function omstreden(ts){
+  const g={};ts.forEach(t=>{const x=g[t.beerKey||t.id]=g[t.beerKey||t.id]||{t,as:[]};answersFor(t.id).forEach(a=>{if(typeof a.score==="number"&&a.score>0)x.as.push(a)})});
+  return Object.values(g).filter(x=>x.as.length>=3).map(x=>{const v=x.as.map(a=>a.score),m=v.reduce((s,y)=>s+y,0)/v.length,sd=Math.sqrt(v.reduce((s,y)=>s+(y-m)**2,0)/v.length),o=[...x.as].sort((a,b)=>a.score-b.score);
+    return {t:x.t,sd,n:v.length,lo:o[0],hi:o[o.length-1]}}).filter(x=>x.sd>0).sort((a,b)=>b.sd-a.sd||b.n-a.n)[0]||null;
+}
+function omstredenHtml(ts){const o=omstreden(ts);if(!o)return "";
+  return `<div class="panel"><h3>Meest omstreden bier</h3><button class="row-btn" data-open="${esc(o.t.id)}">${thumbHtml(o.t.thumb,o.t.naam,"",beerOf(o.t).stijl)}<div class="row-main"><b>${esc(o.t.naam)}</b><span><span>Hoogste</span> ${who(o.hi.uid)} <b class="inline mono">${fmt(o.hi.score)}</b> · <span>Laagste</span> ${who(o.lo.uid)} <b class="inline mono">${fmt(o.lo.score)}</b></span></div><span class="pill todo">± ${fmt(o.sd)}</span></button>
+    <p class="note">Hierover was de groep het het meest oneens: de grootste spreiding in cijfers, met minstens 3 cijfers.</p></div>`}
 /* ---------- uitslag als CSV: één regel per ingevulde vragenlijst; puntkomma en decimale komma voor Nederlandse Excel ---------- */
 function uitslagCsv(ts){
   const tr=x=>(typeof T==="function"&&T(x))||x, num=x=>typeof x==="number"&&x>0?String(x).replace(".",","):"";
@@ -1703,6 +1713,7 @@ function viewAvond(k){
   ${rankingHtml(st.rank,"Ranglijst van de avond","Gemiddelde treffer-score over de bieren van deze avond.")}
   <div class="panel"><h3>Bieren van de avond</h3><div class="list">${ts.map(t=>{const b=st.beers.find(x=>x.t.id===t.id),top=st.beers[0]&&st.beers[0].t.id===t.id;
     return `<button class="row-btn" data-open="${esc(t.id)}">${thumbHtml(t.thumb,t.naam,"",beerOf(t).stijl)}<div class="row-main"><b>${top?crownName(esc(t.naam)):esc(t.naam)}</b><span>${esc(origin(t))}</span></div>${b?`<span class="pill done">${fmt(b.avg)} · ${b.n}×</span>`:`<span class="pill todo">Geen cijfer</span>`}</button>`}).join("")}</div></div>
+  ${omstredenHtml(ts)}
   <div class="panel"><h3>Uitslag delen</h3><p class="note">Kopieer de uitslag en plak hem in je groepsapp.</p>
     <textarea id="share-text" readonly rows="10">${esc(avondText(k))}</textarea>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn amber" id="copy-share">Uitslag kopiëren</button><button class="btn ghost" id="csv-avond">CSV downloaden</button><span class="note" id="copy-note"></span></div></div>`;
@@ -2002,6 +2013,7 @@ function viewResultsTab(){
   <div class="panel"><h3>Exporteren</h3><p class="note">Alle ingevulde vragenlijsten in één bestand, te openen in Excel.</p><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn ghost small" id="csv-all">Alle uitslagen als CSV</button><span class="note" id="csv-note"></span></div></div>
   ${rankingHtml(globalRanking(),"Beste proevers","Gemiddelde treffer-score over alle geproefde bieren: hoeveel van je gekozen geur- en smaaktermen in de omschrijving staan.")}
   ${topHtml}
+  ${omstredenHtml(S.tastings)}
   ${avondenHtml()}
   <section><h3>Per proeverij</h3><div class="list">${per}</div></section>`;
 }
