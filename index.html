@@ -972,6 +972,7 @@ function viewScan(){
   <div class="photo-btns"><label class="btn ghost small" for="photo"><span class="ms" aria-hidden="true">photo_camera</span>Foto maken</label><label class="btn ghost small" for="photo-lib"><span class="ms" aria-hidden="true">photo_library</span>Kies uit je foto's</label><input type="file" id="photo-lib" accept="image/*" class="vh"></div>`;
   if(sc.status==="busy")out+=`<div class="reveal" style="align-items:center;flex-direction:row"><div class="spin"></div><span>Etiket en barcode lezen…</span></div>`;
   if(sc.error)out+=`<p class="err">${esc(sc.error)}</p>`;
+  if(sc.tipBc&&sc.status!=="busy")out+=`<p class="note">Tip: een foto van de barcode werkt vaak beter dan het etiket.</p>`;
   if(b&&sc.status!=="busy"){
     out+=`<div class="reveal">${sc.ean?`<p class="note"><span>${sc.byEan?"Herkend aan de barcode":"Barcode gelezen"}</span> <span class="mono">${sc.ean}</span></p>`:""}${sc.byGroup&&!sc.byEan?`<p class="note ok-note">✓ De groep proefde dit bier al</p>`:""}${sc.byOff?`<p class="note">Gegevens van Open Food Facts</p>`:""}${scanSuggHtml(sc)}
       ${sc.editing||!b.naam?scanFields(sc,b)
@@ -2277,7 +2278,7 @@ function catSuggest(text,n=8,withScore=false,list){
   const lands=Object.entries(OCR_LAND).filter(([k])=>T.includes(" "+k+" ")).map(([,v])=>v);const tt=tri3(T.trim());const res=[];
   (list||S.catalog).forEach((c,i)=>{const F=[[nrm(c.naam+" "+(c.alias||"")).split(" "),3],[nrm(c.brouwerij).split(" "),3],[nrm(c.plaats||"").split(" "),.7],[nrm(c.stijl||"").split(" "),.4]];let s=0;
     for(const t of toks){let best=0;for(const [ws,wt] of F)for(const w of ws){if(w.length<3)continue;
-      if(w===t)best=Math.max(best,wt);else if(w.length>=5&&t.length>=3&&(w.endsWith(t)||w.startsWith(t)))best=Math.max(best,wt*.6);else if(t.length>=5&&w.length>=5&&lev(w,t,w.length>=8?2:1)<=(w.length>=8?2:1))best=Math.max(best,wt*.8)}
+      if(w===t)best=Math.max(best,wt);else if(w.length>=5&&t.length>=4&&(w.endsWith(t)||w.startsWith(t)))best=Math.max(best,wt*.6);else if(t.length>=5&&w.length>=5&&lev(w,t,w.length>=8?2:1)<=(w.length>=8?2:1))best=Math.max(best,wt*.8)}
       s+=best*idf(t)}
     if(s<=0)return;if(lands.length)s+=lands.includes(c.land)?1:-1;
     const tn=tri3(nrm(c.alias||c.naam));let hh=0;tn.forEach(g=>{if(tt.has(g))hh++});s+=1.5*hh/Math.max(4,tn.size);res.push([s,i])});
@@ -2298,13 +2299,16 @@ function eanOk(c){c=String(c||"").replace(/\D/g,"");if(c.length===12)c="0"+c;if(
 let ZX_P=null;
 function loadZX(){if(window.ZXing)return Promise.resolve(window.ZXing);if(ZX_P)return ZX_P;
   ZX_P=new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js";sc.async=true;sc.onload=()=>window.ZXing?res(window.ZXing):rej(new Error("zx"));sc.onerror=()=>{ZX_P=null;rej(new Error("zx"))};document.head.appendChild(sc)});return ZX_P}
+const BC_TILES=(()=>{const T=[];for(const [w,h] of [[1,1],[.75,.5],[.5,.35]])for(let y=0;y<=1-h+1e-9;y+=h/2)for(let x=0;x<=1-w+1e-9;x+=w/2)T.push([x,y,x+w,y+h]);return T})();
+function cutTile(cv,[a,b,c,d]){if(!a&&!b&&c===1&&d===1)return cv;const k=document.createElement("canvas");k.width=Math.round((c-a)*cv.width);k.height=Math.round((d-b)*cv.height);k.getContext("2d").drawImage(cv,a*cv.width,b*cv.height,k.width,k.height,0,0,k.width,k.height);return k}
 function rot90(cv){const r=document.createElement("canvas");r.width=cv.height;r.height=cv.width;const x=r.getContext("2d");x.translate(r.width,0);x.rotate(Math.PI/2);x.drawImage(cv,0,0);return r}
 async function readBarcode(cv){
   if("BarcodeDetector" in window){try{const fm=await BarcodeDetector.getSupportedFormats();const f=["ean_13","ean_8","upc_a","upc_e"].filter(x=>fm.includes(x));
     if(f.length){const det=new BarcodeDetector({formats:f});for(const x of await det.detect(cv)){const c=eanOk(x.rawValue);if(c)return c}return ""}}catch(e){}}
   try{const Z=await withTimeout(loadZX(),15000);const r=new Z.MultiFormatReader();
     r.setHints(new Map([[Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.UPC_E]],[Z.DecodeHintType.TRY_HARDER,true]]));
-    for(const c of [cv,rot90(cv)]){try{const v=eanOk(r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c)))).getText());if(v)return v}catch(e){}}}catch(e){}
+    /* hele foto en overlappende uitsneden: op een echte flesfoto vindt ZXing een kleine barcode vaak alleen in een uitsnede */
+    for(const c of [cv,rot90(cv)])for(const t of BC_TILES){try{const v=eanOk(r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cutTile(c,t))))).getText());if(v)return v}catch(e){}}}catch(e){}
   return ""}
 function eanBeer(code){if(!code)return null;const k=Object.keys(S.beers||{}).find(k=>S.beers[k]&&S.beers[k].ean===code);if(k)return {...S.beers[k]};
   const c=S.catalog.find(c=>c.ean===code);return c?{...c,omschrijving:""}:null}
@@ -2356,11 +2360,11 @@ function bindScan2(){document.querySelectorAll("[data-pick]").forEach(b=>b.oncli
   const z=$("#f-zoek");if(z)z.oninput=()=>{S.scan.q=z.value;const box=$("#f-zoek-res");if(box){box.innerHTML=z.value.trim().length>=2?catSearch(z.value).map(suggRow).join(""):"";box.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>pickBeer(+b.dataset.pick))}}}
 
 async function onPhoto(file){
-  const sc=S.scan; sc.error=""; sc.beer=null; sc.editing=false; sc.sugg=null; sc.fromCat=false; sc.ocrWords=""; sc.q=""; sc.alt=null; sc.ean=""; sc.byEan=false; sc.byGroup=false; sc.byOff=false; sc.etiket="";
+  const sc=S.scan; sc.error=""; sc.beer=null; sc.editing=false; sc.sugg=null; sc.fromCat=false; sc.ocrWords=""; sc.q=""; sc.alt=null; sc.ean=""; sc.byEan=false; sc.byGroup=false; sc.byOff=false; sc.etiket=""; sc.tipBc=false;
   let img; try{img=await loadImg(file)}catch(e){sc.error="Deze foto kan niet worden geopend. Probeer een JPG of PNG.";render();return}
   const big=toCanvas(img,1280); sc.preview=big.toDataURL("image/jpeg",0.8); sc.thumb=squareThumb(img,280);
   sc.status="busy";render();
-  const code=await readBarcode(big);sc.ean=code;
+  const code=await readBarcode(toCanvas(img,2000));sc.ean=code;
   if(code){let k=eanBeer(code);
     if(k){sc.beer=k;sc.fromCat=true;sc.byEan=true;sc.status="idle";render();return}
     const p=await offLookup(code);
@@ -2371,12 +2375,16 @@ async function onPhoto(file){
     sc.beer={naam:"",brouwerij:"",plaats:"",land:""};sc.editing=true;
     sc.ocrWords=ocrWords(txt);sc.etiket=sc.ocrWords.replace(/ · /g," ");const hits=txt?catSuggest(txt,8,true):[];
     const gb=groupLabel(txt);
-    if(gb&&(!hits.length||gb.s>=hits[0][0]*.9)){const n=nrm(gb.b.naam);sc.beer=gb.b;sc.editing=false;sc.fromCat=true;sc.byGroup=true;sc.alt=hits.map(x=>x[1]).filter(i=>nrm(S.catalog[i].naam)!==n);sc.status="idle";render();return}
-    if(!hits.length&&txt.trim()){const p=await offSearch(txt);
-      if(p&&p.naam){sc.beer={naam:p.naam,brouwerij:p.merk,plaats:"",land:p.land,stijl:p.stijl};sc.byOff=true;sc.status="idle";sc.error="Gevonden bij Open Food Facts, maar niet in de bierlijst. Controleer de gegevens en kies de stijl.";render();return}}
+    const sure=h=>h.length&&h[0][0]>=3&&(h.length<2||h[0][0]>=h[1][0]*1.25);
+    if(gb&&gb.s>=3&&(!hits.length||gb.s>=hits[0][0]*.9)){const n=nrm(gb.b.naam);sc.beer=gb.b;sc.editing=false;sc.fromCat=true;sc.byGroup=true;sc.alt=hits.map(x=>x[1]).filter(i=>nrm(S.catalog[i].naam)!==n);sc.status="idle";render();return}
+    if(!sure(hits)&&txt.trim()){const p=await offSearch(txt);
+      const h2=p?catSuggest(p.merk+" "+p.naam,8,true):[];
+      if(p&&h2.length&&h2[0][0]>=3){sc.beer={...S.catalog[h2[0][1]],omschrijving:""};sc.editing=false;sc.fromCat=true;sc.byOff=true;sc.alt=h2.slice(1).map(x=>x[1]);sc.status="idle";render();return}
+      if(p&&p.naam&&!hits.length){sc.beer={naam:p.naam,brouwerij:p.merk,plaats:"",land:p.land,stijl:p.stijl};sc.byOff=true;sc.status="idle";sc.error="Gevonden bij Open Food Facts, maar niet in de bierlijst. Controleer de gegevens en kies de stijl.";render();return}}
     sc.status="idle";
-    if(hits.length){const c=S.catalog[hits[0][1]];sc.beer={...c,omschrijving:""};sc.editing=false;sc.fromCat=true;sc.alt=hits.slice(1).map(x=>x[1]);render();return}
-    sc.sugg=[];
+    if(sure(hits)){const c=S.catalog[hits[0][1]];sc.beer={...c,omschrijving:""};sc.editing=false;sc.fromCat=true;sc.alt=hits.slice(1).map(x=>x[1]);render();return}
+    if(hits.length){sc.sugg=hits.slice(0,6).map(x=>x[1]);sc.tipBc=!sc.ean;sc.error="Niet zeker welk bier dit is. Tik hieronder op het juiste bier of zoek het.";render();return}
+    sc.sugg=[];sc.tipBc=!sc.ean;
     if(!hits.length)sc.error=txt.trim()?"Op het etiket is geen bier uit de bierlijst herkend. Zoek het bier hieronder of vul het zelf in.":"Het etiket kon niet automatisch gelezen worden. Zoek het bier hieronder of vul het zelf in.";
     render();return}
   sc.status="busy"; render();
