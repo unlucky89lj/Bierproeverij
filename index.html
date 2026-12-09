@@ -175,6 +175,7 @@ input[type=range]{width:100%;accent-color:var(--amber)}
 .legend i.me{width:3px;height:12px;background:var(--ink)}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:14px}
 .panel.described{border-color:var(--hop);border-style:dashed}
+.offs{display:grid;gap:8px}.off{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);font-size:14px}.off b{display:flex;justify-content:space-between;gap:8px}
 .comments{display:flex;flex-direction:column;gap:12px}
 .comment{display:grid;grid-template-columns:auto 1fr;gap:10px}
 .comment img{width:28px;height:28px;border-radius:50%}
@@ -1465,7 +1466,24 @@ function spinWheel(){
 
 function applyTheme(t){if(!t)return;S.tab="list";S.listMode="alle";S.tid=null;S.wheel=false;S.cq="";S.cLimit=40;
   S.cStijl="";S.cGroup=t.stijl||"";S.cLand=t.land||"";render();window.scrollTo(0,0)}
-function blankDraft(){return {kleur:"",helderheid:"",schuim:"",aromaInt:0,aroma:[],zoet:0,bitter:0,zuur:0,smaak:[],body:0,koolzuur:0,afdronk:"",score:3,opmerking:""}}
+function blankDraft(){return {kleur:"",helderheid:"",schuim:"",aromaInt:0,aroma:[],zoet:0,bitter:0,zuur:0,smaak:[],bijsmaak:[],body:0,koolzuur:0,afdronk:"",score:3,opmerking:""}}
+/* ---------- bijsmaken: veelvoorkomende fouten in bier, met oorzaak en wanneer het bij de stijl hoort ---------- */
+const OFF=[
+  {k:"Boter",w:"Diacetyl",o:"De gist kreeg te weinig tijd om te rijpen, of er zit een infectie in de tap.",ok:"Een beetje mag in Engelse ales en Tsjechische pils."},
+  {k:"Gekookte groente",w:"DMS",o:"Het wort is te kort of met de deksel erop gekookt, of te langzaam gekoeld.",ok:"Een vleugje hoort bij sommige lichte lagers."},
+  {k:"Karton",w:"Oxidatie",o:"Oud bier of zuurstof in de fles. Kijk naar de houdbaarheidsdatum.",ok:"In zware, gerijpte bieren hoort een sherry-achtige toon er wel bij."},
+  {k:"Stinkdier",w:"Lichtsmaak",o:"Er heeft licht op het bier geschenen, vaak door een groene of heldere fles.",ok:""},
+  {k:"Azijn",w:"Azijnzuur",o:"Azijnbacteriën, meestal door een infectie.",ok:"Hoort bij Vlaams rood en oud bruin."},
+  {k:"Pleister of medicijn",w:"Chloorfenolen",o:"Chloor uit kraanwater of schoonmaakmiddel.",ok:""},
+  {k:"Groene appel",w:"Aceetaldehyde",o:"Te jong bier: de gist was nog niet klaar.",ok:""},
+  {k:"Oplosmiddel",w:"Hogere alcoholen",o:"Te warm vergist.",ok:"Een warm alcoholgevoel hoort bij sterke bieren."},
+  {k:"Rotte eieren",w:"Zwavel",o:"Komt van de gist, vaak bij jonge lagers.",ok:"Een vleugje hoort bij sommige Duitse lagers."},
+  {k:"Metaal",w:"Metaalsmaak",o:"Contact met metaal of ijzerhoudend water.",ok:""},
+  {k:"Zeep",w:"Vetzuren",o:"Een vet glas, of bier dat te lang op de gist stond.",ok:""},
+  {k:"Muf of kurk",w:"TCA",o:"Een besmette kurk, houten vat of muffe opslag.",ok:""}];
+function offHtml(as){const n={};as.forEach(a=>(Array.isArray(a.bijsmaak)?a.bijsmaak:[]).forEach(x=>n[x]=(n[x]||0)+1));
+  const l=OFF.filter(o=>n[o.k]).sort((a,b)=>n[b.k]-n[a.k]);if(!l.length)return "";
+  return `<div><h3>Bijsmaken</h3><div class="offs">${l.map(o=>`<div class="off"><b><span>${esc(o.k)}</span><span class="mono">${n[o.k]}×</span></b><span class="muted">${esc(o.w)}</span><span>${esc(o.o)}</span>${o.ok?`<span class="note">${esc(o.ok)}</span>`:""}</div>`).join("")}</div><p class="note" style="margin-top:8px">Bijsmaken zijn meestal fouten bij het brouwen, bewaren of schenken.</p></div>`}
 
 /* ---------- blind proeven ---------- */
 const isHiddenT=t=>!!(t&&t.blind&&!t.onthuld&&t.by!==S.me);
@@ -1506,7 +1524,8 @@ function viewForm(tid,mine){
     <div class="q"><div class="q-head"><h3>2 · Geur</h3><span class="mono">kies wat je ruikt</span></div>
       ${scaleRow("aromaInt",d.aromaInt)}${chipGroup("aroma",TAGS,d.aroma,true)}</div>
     <div class="q"><div class="q-head"><h3>3 · Smaak</h3><span class="mono">kies wat je proeft</span></div>
-      ${scaleRow("zoet",d.zoet)}${scaleRow("bitter",d.bitter)}${scaleRow("zuur",d.zuur)}${chipGroup("smaak",TAGS,d.smaak,true)}</div>
+      ${scaleRow("zoet",d.zoet)}${scaleRow("bitter",d.bitter)}${scaleRow("zuur",d.zuur)}${chipGroup("smaak",TAGS,d.smaak,true)}
+      <div class="sub"><label>Bijsmaken (fouten)</label>${chipGroup("bijsmaak",OFF.map(o=>o.k),Array.isArray(d.bijsmaak)?d.bijsmaak:[],true)}<p class="note">Alleen als je iets vreemds proeft. Niets gemerkt? Laat het leeg.</p></div></div>
     <div class="q"><div class="q-head"><h3>4 · Mondgevoel</h3></div>
       ${scaleRow("body",d.body)}${scaleRow("koolzuur",d.koolzuur)}
       <div class="sub"><label>Afdronk</label>${chipGroup("afdronk",["Kort","Middel","Lang"],d.afdronk)}</div></div>
@@ -1680,12 +1699,12 @@ function omstredenHtml(ts){const o=omstreden(ts);if(!o)return "";
 function uitslagCsv(ts){
   const tr=x=>(typeof T==="function"&&T(x))||x, num=x=>typeof x==="number"&&x>0?String(x).replace(".",","):"";
   const cell=v=>{v=String(v??"");if(/^[=+\-@]/.test(v))v="'"+v;return /[;"\n\r]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
-  const rows=[["Datum","Bier","Brouwerij","Stijl","Land","Blind","Proever","Cijfer","Treffers %","Treffers","Kleur","Helderheid","Schuim","Aroma-intensiteit","Zoet","Bitter","Zuur","Body","Koolzuur","Afdronk","Geur","Smaak","Opmerking"].map(tr)];
+  const rows=[["Datum","Bier","Brouwerij","Stijl","Land","Blind","Proever","Cijfer","Treffers %","Treffers","Kleur","Helderheid","Schuim","Aroma-intensiteit","Zoet","Bitter","Zuur","Body","Koolzuur","Afdronk","Geur","Smaak","Bijsmaken","Opmerking"].map(tr)];
   [...ts].sort((a,b)=>(a.at||0)-(b.at||0)).forEach(t=>{const b=t.masked?{}:beerOf(t),d=new Set(b.smaken||[]);
     answersFor(t.id).forEach(a=>{const c=t.masked?null:closeness(a,d);
       rows.push([avondKey(t.at),t.naam,t.brouwerij||b.brouwerij||"",tr(b.stijl||""),tr(t.land||b.land||""),tr(t.blind?"Ja":"Nee"),plainName(a.uid),num(a.score),c?c.pct:"",c?c.hits:"",
         tr((COLORS.find(x=>x.k===a.kleur)||{}).n||a.kleur||""),tr(a.helderheid||""),tr(a.schuim||""),a.aromaInt||"",a.zoet||"",a.bitter||"",a.zuur||"",a.body||"",a.koolzuur||"",tr(a.afdronk||""),
-        (a.aroma||[]).map(tr).join(", "),(a.smaak||[]).map(tr).join(", "),a.opmerking||""])})});
+        (a.aroma||[]).map(tr).join(", "),(a.smaak||[]).map(tr).join(", "),(Array.isArray(a.bijsmaak)?a.bijsmaak:[]).map(tr).join(", "),a.opmerking||""])})});
   return "﻿"+rows.map(r=>r.map(cell).join(";")).join("\r\n");
 }
 async function saveCsv(name,data,say){
@@ -2036,6 +2055,7 @@ function viewResults(t,mine){
     <div class="bars">${bars}</div>
     <div class="legend"><span><i></i>Gemiddelde groep</span><span><i class="me"></i>Jouw antwoord</span></div>
     ${tags.length?`<div><h3>Geproefd door de groep</h3><div class="chips">${tags.map(([x,n])=>`<span class="chip ${described.has(x)?"match":""}" style="cursor:default">${esc(x)} <span class="mono">${n}</span></span>`).join("")}</div><p class="note" style="margin-top:8px">Groen = staat ook in de officiële omschrijving.</p></div>`:""}
+    ${offHtml(as)}
   </div>
   ${rankingHtml(as.map(a=>({uid:a.uid,...(closeness(a,described)||{hits:0,pct:0})})).filter(()=>described.size).map(r=>({...r,sub:`${r.hits} van ${described.size} smaken`})).sort((a,b)=>b.pct-a.pct||b.hits-a.hits),"Wie proefde het best?","Score: hoeveel van jouw gekozen geur- en smaaktermen in de omschrijving staan, met aftrek voor termen die er niet in staan. De lijst groeit mee zodra meer proevers insturen.")}
   <div class="panel described"><h3>Zo wordt dit bier omschreven</h3>
@@ -2189,7 +2209,7 @@ function bindForm(f){
   const d=S.drafts[f.dataset.tid];
   f.querySelectorAll("[data-group]").forEach(g=>g.addEventListener("click",e=>{
     const b=e.target.closest("[data-val]"); if(!b)return; const k=g.dataset.group,v=b.dataset.val;
-    if(g.dataset.multi==="1"){const i=d[k].indexOf(v);i<0?d[k].push(v):d[k].splice(i,1);b.setAttribute("aria-pressed",i<0)}
+    if(g.dataset.multi==="1"){if(!Array.isArray(d[k]))d[k]=[];const i=d[k].indexOf(v);i<0?d[k].push(v):d[k].splice(i,1);b.setAttribute("aria-pressed",i<0)}
     else{d[k]=d[k]===v?"":v;g.querySelectorAll("[data-val]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.val===d[k]))}}));
   f.querySelectorAll("[data-scale]").forEach(g=>g.addEventListener("click",e=>{
     const b=e.target.closest("[data-val]"); if(!b)return; const k=g.dataset.scale,v=+b.dataset.val;
@@ -2204,7 +2224,7 @@ function bindForm(f){
     if(btn.dataset.confirm!=="1"){btn.dataset.confirm="1";btn.textContent="Zeker weten? Tik nogmaals om op te slaan";err.hidden=true;return}
     btn.disabled=true; btn.textContent="Opslaan…";
     try{const ex=await S.db.doc("answers/"+seg(tid+"__"+S.me)).get();if(ex.exists){upsertLocal(S.answers,{id:ex.id,...ex.data()});delete S.drafts[tid];render();toast("Je had deze vragenlijst al ingevuld.");return}}catch(x){}
-    const doc={tid,uid:S.me,kleur:d.kleur,helderheid:d.helderheid,schuim:d.schuim,aromaInt:d.aromaInt,aroma:d.aroma,zoet:d.zoet,bitter:d.bitter,zuur:d.zuur,smaak:d.smaak,body:d.body,koolzuur:d.koolzuur,afdronk:d.afdronk,score:d.score,opmerking:d.opmerking,at:Date.now()};
+    const doc={tid,uid:S.me,kleur:d.kleur,helderheid:d.helderheid,schuim:d.schuim,aromaInt:d.aromaInt,aroma:d.aroma,zoet:d.zoet,bitter:d.bitter,zuur:d.zuur,smaak:d.smaak,bijsmaak:(Array.isArray(d.bijsmaak)?d.bijsmaak:[]).filter(x=>OFF.some(o=>o.k===x)),body:d.body,koolzuur:d.koolzuur,afdronk:d.afdronk,score:d.score,opmerking:d.opmerking,at:Date.now()};
     try{await S.db.doc("answers/"+seg(tid+"__"+S.me)).set(doc);
       upsertLocal(S.answers,{id:seg(tid+"__"+S.me),...doc});
       delete S.drafts[tid]; S.editing=false; render(); window.scrollTo(0,0);
