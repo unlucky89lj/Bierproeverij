@@ -966,14 +966,14 @@ function viewFeed(){
 
 function viewScan(){
   const sc=S.scan, b=sc.beer;
-  let out=`<div><h2>Bier scannen</h2><p class="muted">Maak een foto van het etiket. Je ziet alleen welk bier het is en waar het vandaan komt. De smaken blijven verborgen tot je de vragenlijst hebt ingevuld.</p></div>`;
+  let out=`<div><h2>Bier scannen</h2><p class="muted">Maak een foto van het etiket of de barcode. Je ziet alleen welk bier het is en waar het vandaan komt. De smaken blijven verborgen tot je de vragenlijst hebt ingevuld.</p></div>`;
   if(!S.canWrite)out+=`<p class="err">Je kunt in deze groep alleen meekijken. Vraag de eigenaar om je als Contributor toe te voegen.</p>`;
-  out+=`<label class="drop" for="photo">${sc.preview?`<img src="${sc.preview}" alt="Foto van het bier">`:`<b>Tik om een foto te maken</b><span class="note">Etiket goed in beeld, liefst recht van voren</span>`}<input type="file" id="photo" accept="image/*" capture="environment"></label>
+  out+=`<label class="drop" for="photo">${sc.preview?`<img src="${sc.preview}" alt="Foto van het bier">`:`<b>Tik om een foto te maken</b><span class="note">Etiket of barcode goed in beeld, liefst recht van voren</span>`}<input type="file" id="photo" accept="image/*" capture="environment"></label>
   <div class="photo-btns"><label class="btn ghost small" for="photo"><span class="ms" aria-hidden="true">photo_camera</span>Foto maken</label><label class="btn ghost small" for="photo-lib"><span class="ms" aria-hidden="true">photo_library</span>Kies uit je foto's</label><input type="file" id="photo-lib" accept="image/*" class="vh"></div>`;
-  if(sc.status==="busy")out+=`<div class="reveal" style="align-items:center;flex-direction:row"><div class="spin"></div><span>Etiket lezen…</span></div>`;
+  if(sc.status==="busy")out+=`<div class="reveal" style="align-items:center;flex-direction:row"><div class="spin"></div><span>Etiket en barcode lezen…</span></div>`;
   if(sc.error)out+=`<p class="err">${esc(sc.error)}</p>`;
   if(b&&sc.status!=="busy"){
-    out+=`<div class="reveal">${scanSuggHtml(sc)}
+    out+=`<div class="reveal">${sc.ean?`<p class="note"><span>${sc.byEan?"Herkend aan de barcode":"Barcode gelezen"}</span> <span class="mono">${sc.ean}</span></p>`:""}${scanSuggHtml(sc)}
       ${sc.editing||!b.naam?scanFields(sc,b)
       :`<div><div class="origin">${esc([b.plaats,b.land].filter(Boolean).join(", ")||"Herkomst onbekend")}</div><div class="big-name">${esc(b.naam)}</div><p class="muted">${esc([b.brouwerij,b.stijl,b.abv?String(b.abv).replace(".",",")+"%":""].filter(Boolean).join(" · "))}</p>${tempFor(b.stijl||catMatch(b)?.stijl)?`<p class="note" style="margin-top:6px">Schenk op ${tempTag(b.stijl||catMatch(b)?.stijl)}</p>`:""}</div>
         ${sc.fromCat?`<p class="note ok-note">✓ Gegevens ingevuld uit de bierlijst</p>`:""}<button class="linkbtn" id="edit-beer" style="align-self:flex-start">Klopt niet? Aanpassen</button>${scanAltHtml(sc)}`}
@@ -2292,6 +2292,25 @@ let OCR_P=null;
 function loadOCR(){if(window.Tesseract)return Promise.resolve(window.Tesseract);if(OCR_P)return OCR_P;
   OCR_P=new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";sc.async=true;sc.onload=()=>window.Tesseract?res(window.Tesseract):rej(new Error("ocr"));sc.onerror=()=>{OCR_P=null;rej(new Error("ocr"))};document.head.appendChild(sc)});return OCR_P}
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),ms))]);
+/* ---------- barcode (EAN/UPC): lezen met BarcodeDetector of ZXing, opzoeken bij de groep en Open Food Facts ---------- */
+function eanOk(c){c=String(c||"").replace(/D/g,"");if(c.length===12)c="0"+c;if(c.length!==8&&c.length!==13)return "";
+  const d=c.split("").map(Number),chk=d.pop();let t=0;d.reverse().forEach((x,i)=>t+=x*(i%2?1:3));return (10-t%10)%10===chk?c:""}
+let ZX_P=null;
+function loadZX(){if(window.ZXing)return Promise.resolve(window.ZXing);if(ZX_P)return ZX_P;
+  ZX_P=new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js";sc.async=true;sc.onload=()=>window.ZXing?res(window.ZXing):rej(new Error("zx"));sc.onerror=()=>{ZX_P=null;rej(new Error("zx"))};document.head.appendChild(sc)});return ZX_P}
+function rot90(cv){const r=document.createElement("canvas");r.width=cv.height;r.height=cv.width;const x=r.getContext("2d");x.translate(r.width,0);x.rotate(Math.PI/2);x.drawImage(cv,0,0);return r}
+async function readBarcode(cv){
+  if("BarcodeDetector" in window){try{const fm=await BarcodeDetector.getSupportedFormats();const f=["ean_13","ean_8","upc_a","upc_e"].filter(x=>fm.includes(x));
+    if(f.length){const det=new BarcodeDetector({formats:f});for(const x of await det.detect(cv)){const c=eanOk(x.rawValue);if(c)return c}return ""}}catch(e){}}
+  try{const Z=await withTimeout(loadZX(),15000);const r=new Z.MultiFormatReader();
+    r.setHints(new Map([[Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.UPC_E]],[Z.DecodeHintType.TRY_HARDER,true]]));
+    for(const c of [cv,rot90(cv)]){try{const v=eanOk(r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c)))).getText());if(v)return v}catch(e){}}}catch(e){}
+  return ""}
+function eanBeer(code){if(!code)return null;const k=Object.keys(S.beers||{}).find(k=>S.beers[k]&&S.beers[k].ean===code);if(k)return {...S.beers[k]};
+  const c=S.catalog.find(c=>c.ean===code);return c?{...c,omschrijving:""}:null}
+async function offLookup(code){try{const r=await withTimeout(fetch("https://world.openfoodfacts.org/api/v2/product/"+code+".json?fields=product_name,product_name_nl,brands"),8000);
+  if(!r.ok)return null;const j=await r.json();if(j.status!==1||!j.product)return null;
+  const naam=String(j.product.product_name_nl||j.product.product_name||"").trim().slice(0,120),merk=String(j.product.brands||"").split(",")[0].trim().slice(0,120);return naam||merk?{naam,merk}:null}catch(e){return null}}
 async function ocrText(canvas){const T=await loadOCR();const w=await T.createWorker("eng");try{const r=await w.recognize(canvas);return (r&&r.data&&r.data.text)||""}finally{try{w.terminate()}catch(e){}}}
 function typicalSmaken(stijl){const c={},k=styleKey(stijl);S.catalog.forEach(w=>{if(styleKey(w.stijl)===k)(w.smaken||[]).forEach(t=>c[t]=(c[t]||0)+1)});return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,5).map(x=>x[0])}
 function scanEnrich(sc){const b=sc.beer;if(!b||!b.naam)return;const c=catMatch(b);
@@ -2319,9 +2338,17 @@ function bindScan2(){document.querySelectorAll("[data-pick]").forEach(b=>b.oncli
   const z=$("#f-zoek");if(z)z.oninput=()=>{S.scan.q=z.value;const box=$("#f-zoek-res");if(box){box.innerHTML=z.value.trim().length>=2?catSearch(z.value).map(suggRow).join(""):"";box.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>pickBeer(+b.dataset.pick))}}}
 
 async function onPhoto(file){
-  const sc=S.scan; sc.error=""; sc.beer=null; sc.editing=false; sc.sugg=null; sc.fromCat=false; sc.ocrWords=""; sc.q=""; sc.alt=null;
+  const sc=S.scan; sc.error=""; sc.beer=null; sc.editing=false; sc.sugg=null; sc.fromCat=false; sc.ocrWords=""; sc.q=""; sc.alt=null; sc.ean=""; sc.byEan=false;
   let img; try{img=await loadImg(file)}catch(e){sc.error="Deze foto kan niet worden geopend. Probeer een JPG of PNG.";render();return}
   const big=toCanvas(img,1280); sc.preview=big.toDataURL("image/jpeg",0.8); sc.thumb=squareThumb(img,280);
+  sc.status="busy";render();
+  const code=await readBarcode(big);sc.ean=code;
+  if(code){let k=eanBeer(code);
+    if(k){sc.beer=k;sc.fromCat=true;sc.byEan=true;sc.status="idle";render();return}
+    const p=await offLookup(code);
+    if(p){const hits=catSuggest(p.merk+" "+p.naam,8,true);sc.ocrWords=[p.merk,p.naam].filter(Boolean).join(" · ");
+      if(hits.length){sc.beer={...S.catalog[hits[0][1]],omschrijving:""};sc.fromCat=true;sc.byEan=true;sc.alt=hits.slice(1).map(x=>x[1]);sc.status="idle";render();return}
+      if(!S.sample&&p.naam){sc.beer={naam:p.naam,brouwerij:p.merk,plaats:"",land:""};sc.editing=true;sc.byEan=true;sc.status="idle";sc.error="Barcode gevonden, maar dit bier staat niet in de bierlijst. Controleer de gegevens en kies de stijl.";render();return}}}
   if(!S.sample){sc.status="busy";render();let txt="";try{txt=await withTimeout(ocrText(big),60000)}catch(e){}
     sc.status="idle";sc.beer={naam:"",brouwerij:"",plaats:"",land:""};sc.editing=true;
     sc.ocrWords=ocrWords(txt);const hits=txt?catSuggest(txt,8,true):[];
@@ -2333,13 +2360,14 @@ async function onPhoto(file){
   const blob=await new Promise(r=>big.toBlob(r,"image/jpeg",0.85));
   const prompt=`Je bent een bierkenner. De afbeelding is een foto van een bier (fles, blik, glas of etiket). Herken het bier.
 Geef ALLEEN JSON terug in deze vorm:
-{"isBier":true,"naam":"","brouwerij":"","plaats":"","land":"","stijl":"","abv":"","smaken":[],"omschrijving":""}
+{"isBier":true,"naam":"","brouwerij":"","plaats":"","land":"","stijl":"","abv":"","smaken":[],"omschrijving":"","ean":""}
 Regels:
 - naam: de naam van het bier zoals op het etiket. brouwerij: naam van de brouwerij. plaats en land: waar het gebrouwen wordt (land in het Nederlands).
 - stijl: bierstijl in het Nederlands of de gangbare Engelse term (bijv. "Tripel", "IPA").
 - abv: alcoholpercentage als getal in tekst, bijv. "8.5", of "" als onbekend.
 - smaken: 3 tot 8 smaaktermen die dit bier typisch beschrijven, UITSLUITEND gekozen uit deze lijst: ${TAGS.join(", ")}.
 - omschrijving: 1 of 2 korte zinnen in het Nederlands over geur en smaak.
+- ean: de cijfers onder de barcode als die op de foto staat, anders "".
 - Als je het bier niet zeker weet, vul dan in wat je op het etiket kunt lezen en laat de rest leeg. Verzin geen brouwerij.
 - Als er geen bier op de foto staat: {"isBier":false}.`;
   try{
@@ -2348,6 +2376,8 @@ Regels:
     if(!r||r.isBier===false){sc.error="Op deze foto is geen bier herkend. Probeer een scherpere foto van het etiket.";sc.status="idle";render();return}
     const smaken=Array.isArray(r.smaken)?r.smaken.filter(x=>TAGS.includes(x)).slice(0,8):[];
     sc.beer={naam:String(r.naam||"").slice(0,120),brouwerij:String(r.brouwerij||"").slice(0,120),plaats:String(r.plaats||"").slice(0,80),land:String(r.land||"").slice(0,60),stijl:String(r.stijl||"").slice(0,60),abv:String(r.abv||"").replace(",",".").slice(0,6),smaken,omschrijving:String(r.omschrijving||"").slice(0,400)};
+    const ce=eanOk(r.ean);if(ce&&!sc.ean)sc.ean=ce;
+    if(!sc.beer.naam&&ce){const k=eanBeer(ce);if(k){sc.beer=k;sc.fromCat=true;sc.byEan=true}}
     if(!sc.beer.naam){sc.editing=true;sc.error="Het etiket was niet goed leesbaar. Vul de naam zelf in."}
     scanEnrich(sc);
   }catch(e){
@@ -2360,15 +2390,16 @@ Regels:
 async function createTasting(b,thumb){
   const key=slug(b.naam+"-"+(b.brouwerij||""));
   const ref=S.db.doc("beers/"+key), snap=await ref.get();
-  if(!snap.exists){await ref.set({naam:b.naam,brouwerij:b.brouwerij||"",plaats:b.plaats||"",land:b.land||"",stijl:b.stijl||"",abv:b.abv||"",smaken:b.smaken||[],omschrijving:b.omschrijving||"",...(+b.prijs>0?{prijs:+b.prijs}:{}),thumb:thumb||"",by:S.me,at:Date.now()})}
-  else if(thumb&&!snap.data().thumb){await ref.update({thumb})}
+  if(!snap.exists){await ref.set({naam:b.naam,brouwerij:b.brouwerij||"",plaats:b.plaats||"",land:b.land||"",stijl:b.stijl||"",abv:b.abv||"",smaken:b.smaken||[],omschrijving:b.omschrijving||"",...(eanOk(b.ean)?{ean:eanOk(b.ean)}:{}),...(+b.prijs>0?{prijs:+b.prijs}:{}),thumb:thumb||"",by:S.me,at:Date.now()})}
+  else{const up={};if(thumb&&!snap.data().thumb)up.thumb=thumb;const e=eanOk(b.ean);if(e&&!snap.data().ean)up.ean=e;if(Object.keys(up).length)await ref.update(up)}
   const tid="t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const t={beerKey:key,naam:b.naam,brouwerij:b.brouwerij||"",plaats:b.plaats||"",land:b.land||"",thumb:thumb||"",by:S.me,at:Date.now()};
   if(S.next&&S.next.blind&&!S.demo){t.blind=true;t.nr=blindNr()}
   if(S.next&&S.next.locatie)t.locatie=String(S.next.locatie).slice(0,60);
   await S.db.doc("tastings/"+tid).set(t);
   if(!S.tRaw)S.tRaw=[...S.tastings];upsertLocal(S.tRaw,{id:tid,...t});S.tRaw.sort((a,b)=>(b.at||0)-(a.at||0));
-  if(!S.bRaw)S.bRaw={...S.beers};if(!S.bRaw[key])S.bRaw[key]={naam:b.naam,brouwerij:b.brouwerij,plaats:b.plaats,land:b.land,stijl:b.stijl,abv:b.abv,smaken:b.smaken||[],omschrijving:b.omschrijving,thumb,...(+b.prijs>0?{prijs:+b.prijs}:{})};
+  if(!S.bRaw)S.bRaw={...S.beers};if(!S.bRaw[key])S.bRaw[key]={naam:b.naam,brouwerij:b.brouwerij,plaats:b.plaats,land:b.land,stijl:b.stijl,abv:b.abv,smaken:b.smaken||[],omschrijving:b.omschrijving,thumb,...(eanOk(b.ean)?{ean:eanOk(b.ean)}:{}),...(+b.prijs>0?{prijs:+b.prijs}:{})};
+  else if(eanOk(b.ean)&&!S.bRaw[key].ean)S.bRaw[key]={...S.bRaw[key],ean:eanOk(b.ean)};
   applyBlind();
   try{S.room&&S.room.emit("nieuw",{tid})}catch(e){}
   return tid;
@@ -2387,6 +2418,7 @@ async function startTasting(){
   const c=catMatch(b);
   if(c){if(!b.stijl)b.stijl=c.stijl;if(!b.abv)b.abv=c.abv;if(!b.smaken?.length)b.smaken=c.smaken;if(!b.brouwerij)b.brouwerij=c.brouwerij;if(!b.land)b.land=c.land;if(!b.plaats)b.plaats=c.plaats}
   const btn=$("#start"); btn.disabled=true; btn.textContent="Versturen…";
+  if(sc.ean)b.ean=sc.ean;
   try{const tid=await createTasting(b,sc.thumb);
     S.scan={status:"idle",preview:null,blob:null,thumb:null,beer:null,editing:false,error:"",sugg:null,alt:null,fromCat:false,q:""};
     open(tid); toast("Vragenlijst verstuurd naar de groep");
