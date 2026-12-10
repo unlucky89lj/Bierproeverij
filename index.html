@@ -2319,7 +2319,7 @@ function eanBeer(code){if(!code)return null;const k=Object.keys(S.beers||{}).fin
   const c=S.catalog.find(c=>c.ean===code);return c?{...c,omschrijving:""}:null}
 const OFF_LAND={belgian:"België",dutch:"Nederland",german:"Duitsland",czech:"Tsjechië",irish:"Ierland",british:"Verenigd Koninkrijk",english:"Verenigd Koninkrijk",scottish:"Verenigd Koninkrijk",american:"Verenigde Staten",french:"Frankrijk",italian:"Italië",spanish:"Spanje",danish:"Denemarken",austrian:"Oostenrijk",polish:"Polen",mexican:"Mexico",japanese:"Japan"};
 const OFF_STIJL=[["india-pale-ales","IPA"],["ipa","IPA"],["imperial-stouts","Imperial stout"],["stouts","Stout"],["porters","Porter"],["tripels","Tripel"],["dubbels","Dubbel"],["quadrupels","Quadrupel"],["witbiers","Witbier"],["white-beers","Witbier"],["wheat-beers","Weizen"],["saisons","Saison"],["gueuzes","Geuze"],["krieks","Kriek"],["bocks","Bok"],["pilsners","Pils"],["pale-ales","Pale ale"],["blonde-ales","Blond"],["lagers","Lager"]];
-function offInfo(p){const naam=String(p.product_name_nl||p.product_name||"").trim().slice(0,120),merk=String(p.brands||"").split(",")[0].trim().slice(0,120);if(!naam&&!merk)return null;
+function offInfo(p){const naam=String(p.product_name_nl||p.product_name||"").replace(/\b\d+([.,]\d+)?\s?(ml|cl|l)\b/gi,"").replace(/\s+/g," ").trim().slice(0,120),merk=String(p.brands||"").replace(/&#0?39;/g,"'").split(",")[0].trim().slice(0,120);if(!naam&&!merk)return null;
   const cats=(p.categories_tags||[]).map(c=>String(c).replace(/^[a-z]{2}:/,""));
   const lk=Object.keys(OFF_LAND).find(k=>cats.includes(k+"-beers"));const st=(OFF_STIJL.find(([c,n])=>cats.includes(c)&&STYLE_NAMES.includes(n))||[])[1]||"";
   return {naam,merk,land:lk?OFF_LAND[lk]:"",stijl:st}}
@@ -2327,10 +2327,10 @@ async function offLookup(code){try{const r=await withTimeout(fetch("https://worl
   if(!r.ok)return null;const j=await r.json();if(j.status!==1||!j.product)return null;return offInfo(j.product)}catch(e){return null}}
 async function offSearch(txt){const T=" "+nrm(txt)+" ";const ws=[...new Set(T.trim().split(" ").filter(w=>w.length>=3&&/[a-z]/.test(w)&&!OCR_STOP.has(w)))].slice(0,8);if(!ws.length)return null;
   for(const q of [ws.slice(0,4),ws.slice(0,2)]){try{
-    const r=await withTimeout(fetch("https://world.openfoodfacts.org/cgi/search.pl?search_simple=1&json=1&page_size=10&fields=product_name,product_name_nl,brands,categories_tags&tagtype_0=categories&tag_contains_0=contains&tag_0=beers&search_terms="+encodeURIComponent(q.join(" "))),9000);
+    const r=await withTimeout(fetch("https://search.openfoodfacts.org/search?page_size=20&fields=product_name,product_name_nl,brands,categories&q="+encodeURIComponent(q.join(" "))),9000);
     if(!r.ok)continue;const j=await r.json();let best=null;
-    (j.products||[]).forEach(p=>{const nm=nrm(p.product_name_nl||p.product_name||"").split(" ").filter(w=>w.length>=3&&!OCR_STOP.has(w)),br=nrm(p.brands||"").split(" ").filter(w=>w.length>=3);
-      const hn=nm.filter(w=>T.includes(" "+w+" ")).length,hb=br.filter(w=>T.includes(" "+w+" ")).length,sc=2*hn+hb;if(hn&&(!best||sc>best.sc))best={sc,p}});
+    (j.hits||[]).map(p=>({...p,categories_tags:p.categories||[],brands:[].concat(p.brands||[]).map(b=>String(b).replace(/^[a-z]{2}:/,"")).join(",")})).filter(p=>p.categories_tags.some(c=>/beers?$/.test(c))).forEach(p=>{const nm=nrm(p.product_name_nl||p.product_name||"").split(" ").filter(w=>w.length>=3&&!OCR_STOP.has(w)),br=nrm(p.brands||"").split(" ").filter(w=>w.length>=3);
+      const hn=nm.filter(w=>T.includes(" "+w+" ")).length,hb=br.filter(w=>T.includes(" "+w+" ")).length,sc=2*hn+hb;if((hn>=2||hn&&hb)&&(!best||sc>best.sc))best={sc,p}});
     if(best)return offInfo(best.p)}catch(e){}}
   return null}
 /* etiket onthouden: bieren die de groep al proefde, met de woorden van hun etiket */
