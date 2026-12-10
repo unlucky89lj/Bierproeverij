@@ -2432,7 +2432,7 @@ async function onPhoto(file,noAI){
 Geef ALLEEN JSON terug in deze vorm:
 {"isBier":true,"naam":"","brouwerij":"","plaats":"","land":"","stijl":"","abv":"","smaken":[],"omschrijving":"","ean":""}
 Regels:
-- naam: de naam van het bier zoals op het etiket. brouwerij: naam van de brouwerij. plaats en land: waar het gebrouwen wordt (land in het Nederlands).
+- naam: de volledige naam van het bier zoals op het etiket, met de variant of het getal dat erbij staat (bijv. "Duvel 6,66", "Leffe Blond 0.0", "Westmalle Tripel"). Lees het etiket goed: een variant is vaak een ander bier. brouwerij: naam van de brouwerij. plaats en land: waar het gebrouwen wordt (land in het Nederlands).
 - stijl: bierstijl in het Nederlands of de gangbare Engelse term (bijv. "Tripel", "IPA").
 - abv: alcoholpercentage als getal in tekst, bijv. "8.5", of "" als onbekend.
 - smaken: 3 tot 8 smaaktermen die dit bier typisch beschrijven, UITSLUITEND gekozen uit deze lijst: ${TAGS.join(", ")}.
