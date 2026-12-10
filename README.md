@@ -31,3 +31,5 @@ Gemaakt en bijgehouden met Claude.
 `agenda.ics` is het agenda-abonnement van de groep (https://unlucky89lj.github.io/Bierproeverij/agenda.ics).
 De app zet de volgende proefavond in het document `meta/agenda`; een geplande taak draait
 `python3 tools/update_agenda.py <meta-agenda.json>` en pusht het bijgewerkte bestand.
+
+Kaartgegevens: [Natural Earth](https://www.naturalearthdata.com/) (publiek domein), vereenvoudigd in `geo.json`.
