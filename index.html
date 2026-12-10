@@ -968,7 +968,7 @@ function viewScan(){
   const sc=S.scan, b=sc.beer;
   let out=`<div><h2>Bier scannen</h2><p class="muted">Maak een foto van het etiket of de barcode. Je ziet alleen welk bier het is en waar het vandaan komt. De smaken blijven verborgen tot je de vragenlijst hebt ingevuld.</p></div>`;
   if(!S.canWrite)out+=`<p class="err">Je kunt in deze groep alleen meekijken. Vraag de eigenaar om je als Contributor toe te voegen.</p>`;
-  out+=`<label class="drop" for="photo">${sc.preview?`<img src="${sc.preview}" alt="Foto van het bier">`:`<b>Tik om een foto te maken</b><span class="note">Etiket of barcode goed in beeld, liefst recht van voren</span>`}<input type="file" id="photo" accept="image/*" capture="environment"></label>
+  out+=`<label class="drop" for="photo">${sc.preview?`<img src="${sc.preview}" alt="Foto van het bier">`:`<b>Tik om een foto te maken</b><span class="note">${S.sample?"Etiket of barcode goed in beeld, liefst recht van voren":"De barcode werkt het best. Een etiket kan ook, liefst recht van voren."}</span>`}<input type="file" id="photo" accept="image/*" capture="environment"></label>
   <div class="photo-btns"><label class="btn ghost small" for="photo"><span class="ms" aria-hidden="true">photo_camera</span>Foto maken</label><label class="btn ghost small" for="photo-lib"><span class="ms" aria-hidden="true">photo_library</span>Kies uit je foto's</label><input type="file" id="photo-lib" accept="image/*" class="vh"></div>`;
   if(sc.status==="busy")out+=`<div class="reveal" style="align-items:center;flex-direction:row"><div class="spin"></div><span>Etiket en barcode lezen…</span></div>`;
   if(sc.error)out+=`<p class="err">${esc(sc.error)}</p>`;
@@ -2318,7 +2318,7 @@ function offInfo(p){const naam=String(p.product_name_nl||p.product_name||"").tri
   const cats=(p.categories_tags||[]).map(c=>String(c).replace(/^[a-z]{2}:/,""));
   const lk=Object.keys(OFF_LAND).find(k=>cats.includes(k+"-beers"));const st=(OFF_STIJL.find(([c,n])=>cats.includes(c)&&STYLE_NAMES.includes(n))||[])[1]||"";
   return {naam,merk,land:lk?OFF_LAND[lk]:"",stijl:st}}
-async function offLookup(code){try{const r=await withTimeout(fetch("https://world.openfoodfacts.org/api/v2/product/"+code+".json?fields=product_name,product_name_nl,brands,categories_tags"),8000);
+async function offLookup(code){try{const r=await withTimeout(fetch("https://world.openfoodfacts.org/api/v2/product/"+code+".json?fields=product_name,product_name_nl,brands,categories_tags"),15000);
   if(!r.ok)return null;const j=await r.json();if(j.status!==1||!j.product)return null;return offInfo(j.product)}catch(e){return null}}
 async function offSearch(txt){const T=" "+nrm(txt)+" ";const ws=[...new Set(T.trim().split(" ").filter(w=>w.length>=3&&/[a-z]/.test(w)&&!OCR_STOP.has(w)))].slice(0,8);if(!ws.length)return null;
   for(const q of [ws.slice(0,4),ws.slice(0,2)]){try{
