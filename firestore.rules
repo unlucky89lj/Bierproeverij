@@ -1,5 +1,6 @@
 rules_version = '2';
-// Beveiliging van de Bierproeverij-database: elke proeverij is alleen zichtbaar voor haar leden.
+// Beveiliging van de Bierproeverij- en Wijnproeverij-database: elke proeverij is alleen zichtbaar voor haar leden.
+// Dit bestand is gelijk in beide repo's (Bierproeverij en Wijnproeverij). Pas het in allebei aan.
 service cloud.firestore {
   match /databases/{db}/documents {
     function signedIn() { return request.auth != null; }
