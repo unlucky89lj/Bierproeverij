@@ -524,6 +524,7 @@ button.h-tile{appearance:none;font:inherit;color:var(--ink);text-align:left;curs
   .big-name{font-size:32px}
   .bar{grid-template-columns:80px 1fr 36px}
 }
+.gem{margin-top:18px;font-size:14px}.gem summary{cursor:pointer;color:var(--amber,#b5651d);font-weight:600}.gem-row{display:flex;gap:8px;margin:8px 0}.gem-row input{flex:1;min-width:0}
 </style>
 
 
@@ -968,13 +969,14 @@ function viewScan(){
   const sc=S.scan, b=sc.beer;
   let out=`<div><h2>Bier scannen</h2><p class="muted">Maak een foto van het etiket of de barcode. Je ziet alleen welk bier het is en waar het vandaan komt. De smaken blijven verborgen tot je de vragenlijst hebt ingevuld.</p></div>`;
   if(!S.canWrite)out+=`<p class="err">Je kunt in deze groep alleen meekijken. Vraag de eigenaar om je als Contributor toe te voegen.</p>`;
-  out+=`<label class="drop" for="photo">${sc.preview?`<img src="${sc.preview}" alt="Foto van het bier">`:`<b>Tik om een foto te maken</b><span class="note">${S.sample?"Etiket of barcode goed in beeld, liefst recht van voren":"De barcode werkt het best. Een etiket kan ook, liefst recht van voren."}</span>`}<input type="file" id="photo" accept="image/*" capture="environment"></label>
+  out+=`<label class="drop" for="photo">${sc.preview?`<img src="${sc.preview}" alt="Foto van het bier">`:`<b>Tik om een foto te maken</b><span class="note">${S.sample||gemKey()?"Etiket of barcode goed in beeld, liefst recht van voren":"De barcode werkt het best. Een etiket kan ook, liefst recht van voren."}</span>`}<input type="file" id="photo" accept="image/*" capture="environment"></label>
   <div class="photo-btns"><label class="btn ghost small" for="photo"><span class="ms" aria-hidden="true">photo_camera</span>Foto maken</label><label class="btn ghost small" for="photo-lib"><span class="ms" aria-hidden="true">photo_library</span>Kies uit je foto's</label><input type="file" id="photo-lib" accept="image/*" class="vh"></div>`;
   if(sc.status==="busy")out+=`<div class="reveal" style="align-items:center;flex-direction:row"><div class="spin"></div><span>Etiket en barcode lezen…</span></div>`;
   if(sc.error)out+=`<p class="err">${esc(sc.error)}</p>`;
+  if(sc.gemFail&&sc.status!=="busy")out+=`<p class="note">${esc(sc.gemFail)}</p>`;
   if(sc.tipBc&&sc.status!=="busy")out+=`<p class="note">Tip: een foto van de barcode werkt vaak beter dan het etiket.</p>`;
   if(b&&sc.status!=="busy"){
-    out+=`<div class="reveal">${sc.ean?`<p class="note"><span>${sc.byEan?"Herkend aan de barcode":"Barcode gelezen"}</span> <span class="mono">${sc.ean}</span></p>`:""}${sc.byGroup&&!sc.byEan?`<p class="note ok-note">✓ De groep proefde dit bier al</p>`:""}${sc.byOff?`<p class="note">Gegevens van Open Food Facts</p>`:""}${scanSuggHtml(sc)}
+    out+=`<div class="reveal">${sc.byGem?`<p class="note">Herkend door Gemini</p>`:""}${sc.ean?`<p class="note"><span>${sc.byEan?"Herkend aan de barcode":"Barcode gelezen"}</span> <span class="mono">${sc.ean}</span></p>`:""}${sc.byGroup&&!sc.byEan?`<p class="note ok-note">✓ De groep proefde dit bier al</p>`:""}${sc.byOff?`<p class="note">Gegevens van Open Food Facts</p>`:""}${scanSuggHtml(sc)}
       ${sc.editing||!b.naam?scanFields(sc,b)
       :`<div><div class="origin">${esc([b.plaats,b.land].filter(Boolean).join(", ")||"Herkomst onbekend")}</div><div class="big-name">${esc(b.naam)}</div><p class="muted">${esc([b.brouwerij,b.stijl,b.abv?String(b.abv).replace(".",",")+"%":""].filter(Boolean).join(" · "))}</p>${tempFor(b.stijl||catMatch(b)?.stijl)?`<p class="note" style="margin-top:6px">Schenk op ${tempTag(b.stijl||catMatch(b)?.stijl)}</p>`:""}</div>
         ${sc.fromCat&&!sc.byGroup?`<p class="note ok-note">✓ Gegevens ingevuld uit de bierlijst</p>`:""}<button class="linkbtn" id="edit-beer" style="align-self:flex-start">Klopt niet? Aanpassen</button>${scanAltHtml(sc)}`}
@@ -983,6 +985,7 @@ function viewScan(){
       <p class="note">Iedereen in de groep ziet de proeverij verschijnen. Wie de pagina open heeft krijgt meteen een melding.</p></div>`;
   }
   if(!b&&sc.status==="idle")out+=`<button class="linkbtn" id="manual">Geen foto? Zoek of vul het bier zelf in</button>`;
+  if(!S.sample&&sc.status!=="busy")out+=`<details class="gem"${sc.gemFail?" open":""}><summary>${gemKey()?"✓ Slim herkennen met Gemini staat aan":"Slimmer herkennen met Gemini"}</summary><p class="note">Met je eigen gratis Gemini-sleutel herkent de app het etiket veel beter, ook sierlijke logo's. De sleutel blijft alleen op dit toestel. De foto gaat dan naar Google.</p><div class="gem-row"><input id="gemkey" type="password" autocomplete="off" placeholder="${gemKey()?"Nieuwe sleutel":"Gemini-sleutel"}"><button class="btn" id="gemsave">Opslaan</button>${gemKey()?`<button class="btn ghost" id="gemdel">Wissen</button>`:""}</div><p class="note">Een sleutel maak je gratis op aistudio.google.com (Get API key).</p></details>`;
   return out;
 }
 
@@ -2218,6 +2221,8 @@ function bind(){
   document.querySelectorAll("[data-sort]").forEach(b=>b.onclick=()=>{S.sort=b.dataset.sort;try{localStorage.setItem("pb-sort",S.sort)}catch(e){}render()});
   const q=$("#q"); if(q)q.oninput=()=>{S.q=q.value;const pos=q.selectionStart;render();const n=$("#q");n.focus();n.setSelectionRange(pos,pos)};
   const ph=$("#photo"); if(ph)ph.onchange=()=>ph.files[0]&&onPhoto(ph.files[0]);
+  const gs=$("#gemsave"); if(gs)gs.onclick=()=>{const v=($("#gemkey").value||"").trim();if(!v)return;try{localStorage.setItem("bp-gemini",v);localStorage.removeItem("bp-gemini-models")}catch(e){}S.scan.gemFail="";render()};
+  const gd=$("#gemdel"); if(gd)gd.onclick=()=>{try{localStorage.removeItem("bp-gemini");localStorage.removeItem("bp-gemini-models")}catch(e){}render()};
   const pl=$("#photo-lib"); if(pl)pl.onchange=()=>pl.files[0]&&onPhoto(pl.files[0]);
   const eb=$("#edit-beer"); if(eb)eb.onclick=()=>{S.scan.editing=true;render()};
   const mn=$("#manual"); if(mn)mn.onclick=()=>{S.scan.beer={naam:"",brouwerij:"",plaats:"",land:""};S.scan.editing=true;render();setTimeout(()=>{const z=$("#f-zoek");if(z)z.focus()},50)};
@@ -2367,8 +2372,34 @@ function pickBeer(i){const c=S.catalog[i];if(!c)return;const sc=S.scan;sc.beer={
 function bindScan2(){document.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>pickBeer(+b.dataset.pick));
   const z=$("#f-zoek");if(z)z.oninput=()=>{S.scan.q=z.value;const box=$("#f-zoek-res");if(box){box.innerHTML=z.value.trim().length>=2?catSearch(z.value).map(suggRow).join(""):"";box.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>pickBeer(+b.dataset.pick))}}}
 
-async function onPhoto(file){
-  const sc=S.scan; sc.error=""; sc.beer=null; sc.editing=false; sc.sugg=null; sc.fromCat=false; sc.ocrWords=""; sc.q=""; sc.alt=null; sc.ean=""; sc.byEan=false; sc.byGroup=false; sc.byOff=false; sc.etiket=""; sc.tipBc=false;
+/* Gemini met een eigen sleutel (alleen zonder Claude): de sleutel staat alleen in localStorage op dit toestel, nooit in de code. */
+const GEM_API="https://generativelanguage.googleapis.com/v1beta/";
+const gemKey=()=>{try{return localStorage.getItem("bp-gemini")||""}catch(e){return ""}};
+async function gemModels(key){
+  try{const c=JSON.parse(localStorage.getItem("bp-gemini-models")||"null");if(c&&c.k===key.slice(-6)&&Date.now()-c.t<864e5&&c.list.length)return c.list}catch(e){}
+  const r=await withTimeout(fetch(GEM_API+"models?pageSize=200",{headers:{"x-goog-api-key":key}}),15000);const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(j.error?.message||r.status);e.code=[400,401,403].includes(r.status)?"bad_key":"gem_down";throw e}
+  const names=(j.models||[]).filter(m=>m.supportedGenerationMethods?.includes("generateContent")&&/gemini/.test(m.name)&&!/(tts|image|embed|live|audio|robotics|computer|native)/.test(m.name)).map(m=>m.name);
+  const out=[];["gemini-3.8-flash","gemini-3.6-flash","gemini-flash-latest","gemini-3.5-flash-lite"].forEach(w=>{if(names.includes("models/"+w))out.push("models/"+w)});
+  const pv=n=>/(preview|exp)/.test(n)?1:0;names.filter(n=>/flash/.test(n)&&!out.includes(n)).sort((a,b)=>pv(a)-pv(b)).forEach(n=>out.push(n));
+  if(!out.length&&names[0])out.push(names[0]);
+  try{localStorage.setItem("bp-gemini-models",JSON.stringify({k:key.slice(-6),t:Date.now(),list:out}))}catch(e){}
+  return out}
+const blobB64=b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(String(f.result).split(",")[1]);f.onerror=no;f.readAsDataURL(b)});
+const GEM={async json(prompt,{images}){const key=gemKey();const data=await blobB64(images[0]);const models=(await gemModels(key)).slice(0,3);let last;
+  for(const m of models){for(const think of [true,false]){
+    const gc={responseMimeType:"application/json",temperature:0.2};if(think)gc.thinkingConfig={thinkingLevel:"low"};
+    let r,j;try{r=await withTimeout(fetch(GEM_API+m+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":key},
+      body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:"image/jpeg",data}}]}],generationConfig:gc})}),25000);j=await r.json().catch(()=>({}))}catch(e){last=e;break}
+    if(r.ok){const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");const a=t.indexOf("{"),z=t.lastIndexOf("}");
+      if(a<0)throw new Error("geen JSON");return JSON.parse(t.slice(a,z+1))}
+    const msg=j.error?.message||"";if(think&&r.status===400&&/think/i.test(msg))continue;
+    if([401,403].includes(r.status)||/api key/i.test(msg)){const e=new Error(msg);e.code="bad_key";throw e}
+    last=new Error(msg||r.status);break}}
+  throw last||new Error("Gemini reageert niet")}};
+async function onPhoto(file,noAI){
+  const AI=S.sample||(!noAI&&gemKey()?GEM:null);
+  const sc=S.scan; sc.error=""; sc.beer=null; sc.editing=false; sc.sugg=null; sc.fromCat=false; sc.ocrWords=""; sc.q=""; sc.alt=null; sc.ean=""; sc.byEan=false; sc.byGroup=false; sc.byOff=false; sc.etiket=""; sc.tipBc=false; sc.byGem=false; if(!noAI)sc.gemFail="";
   let img; try{img=await loadImg(file)}catch(e){sc.error="Deze foto kan niet worden geopend. Probeer een JPG of PNG.";render();return}
   const big=toCanvas(img,1280); sc.preview=big.toDataURL("image/jpeg",0.8); sc.thumb=squareThumb(img,280);
   sc.status="busy";render();
@@ -2378,8 +2409,8 @@ async function onPhoto(file){
     const p=await offLookup(code);
     if(p){const hits=catSuggest(p.merk+" "+p.naam,8,true);sc.ocrWords=[p.merk,p.naam].filter(Boolean).join(" · ");
       if(hits.length){sc.beer={...S.catalog[hits[0][1]],omschrijving:""};sc.fromCat=true;sc.byEan=true;sc.alt=hits.slice(1).map(x=>x[1]);sc.status="idle";render();return}
-      if(!S.sample&&p.naam){sc.beer={naam:p.naam,brouwerij:p.merk,plaats:"",land:p.land,stijl:p.stijl};sc.editing=true;sc.byEan=true;sc.status="idle";sc.error="Barcode gevonden, maar dit bier staat niet in de bierlijst. Controleer de gegevens en kies de stijl.";render();return}}}
-  if(!S.sample){sc.status="busy";render();let txt="";try{txt=await withTimeout(ocrText(big),60000)}catch(e){}
+      if(!AI&&p.naam){sc.beer={naam:p.naam,brouwerij:p.merk,plaats:"",land:p.land,stijl:p.stijl};sc.editing=true;sc.byEan=true;sc.status="idle";sc.error="Barcode gevonden, maar dit bier staat niet in de bierlijst. Controleer de gegevens en kies de stijl.";render();return}}}
+  if(!AI){sc.status="busy";render();let txt="";try{txt=await withTimeout(ocrText(big),60000)}catch(e){}
     sc.beer={naam:"",brouwerij:"",plaats:"",land:""};sc.editing=true;
     sc.ocrWords=ocrWords(txt);sc.etiket=sc.ocrWords.replace(/ · /g," ");const hits=txt?catSuggest(txt,8,true):[];
     const gb=groupLabel(txt);
@@ -2410,8 +2441,8 @@ Regels:
 - Als je het bier niet zeker weet, vul dan in wat je op het etiket kunt lezen en laat de rest leeg. Verzin geen brouwerij.
 - Als er geen bier op de foto staat: {"isBier":false}.`;
   try{
-    const r=await S.sample.json(prompt,{images:[blob],modelTier:"default"});
-    sc.status="done";
+    const r=await AI.json(prompt,{images:[blob],modelTier:"default"});
+    sc.status="done";sc.byGem=AI===GEM;
     if(!r||r.isBier===false){sc.error="Op deze foto is geen bier herkend. Probeer een scherpere foto van het etiket.";sc.status="idle";render();return}
     const smaken=Array.isArray(r.smaken)?r.smaken.filter(x=>TAGS.includes(x)).slice(0,8):[];
     sc.beer={naam:String(r.naam||"").slice(0,120),brouwerij:String(r.brouwerij||"").slice(0,120),plaats:String(r.plaats||"").slice(0,80),land:String(r.land||"").slice(0,60),stijl:String(r.stijl||"").slice(0,60),abv:String(r.abv||"").replace(",",".").slice(0,6),smaken,omschrijving:String(r.omschrijving||"").slice(0,400)};
@@ -2421,6 +2452,7 @@ Regels:
     if(!sc.beer.naam){sc.editing=true;sc.error="Het etiket was niet goed leesbaar. Vul de naam zelf in."}
     scanEnrich(sc);
   }catch(e){
+    if(AI===GEM){sc.gemFail=e?.code==="bad_key"?"De Gemini-sleutel werkt niet. Controleer hem hieronder; nu is de gewone herkenning gebruikt.":"Gemini reageerde niet; nu is de gewone herkenning gebruikt.";return onPhoto(file,true)}
     sc.status="idle"; sc.beer={naam:"",brouwerij:"",plaats:"",land:""}; sc.editing=true;
     sc.error=e?.code==="not_granted"?"Herkennen is niet toegestaan. Vul het bier zelf in.":e?.code==="rate_limited"?"Even te veel verzoeken. Wacht een minuut of vul het bier zelf in.":"Herkennen lukte niet. Vul het bier zelf in.";
   }
