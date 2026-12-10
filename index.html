@@ -2335,7 +2335,15 @@ function groupByName(b){if(!b||!b.naam)return null;const k=slug(b.naam+"-"+(b.br
   const n=nrm(b.naam);const v=Object.values(S.beers||{}).find(x=>x&&nrm(x.naam)===n);return v?{...v}:null}
 async function ocrText(canvas){const T=await loadOCR();const w=await T.createWorker("eng");try{const r=await w.recognize(canvas);return (r&&r.data&&r.data.text)||""}finally{try{w.terminate()}catch(e){}}}
 function typicalSmaken(stijl){const c={},k=styleKey(stijl);S.catalog.forEach(w=>{if(styleKey(w.stijl)===k)(w.smaken||[]).forEach(t=>c[t]=(c[t]||0)+1)});return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,5).map(x=>x[0])}
+/* bijna dezelfde naam: "Leffe Blonde" = "Leffe Blond", "Heineken Original" = "Heineken". Alle woorden van de lijstnaam moeten in de herkende naam staan. */
+function nameMatch(naam){const tk=x=>nrm(x).split(" ").filter(Boolean),q=tk(naam);if(!q.length)return null;
+  const has=t=>q.some(w=>w===t||(t.length>=4&&w.length>=4&&(w.startsWith(t)||t.startsWith(w))));
+  let best=null,bn=0,tie=false;S.catalog.forEach(c=>{const ct=tk(c.naam);if(!ct.length||!ct.every(has))return;
+    if(ct.length>bn){best=c;bn=ct.length;tie=false}else if(ct.length===bn&&nrm(best.naam)!==nrm(c.naam))tie=true});
+  return best&&!tie&&bn>=q.length-1?best:null}
 function scanEnrich(sc){const b=sc.beer;if(!b||!b.naam)return;const c=catMatch(b);
+  if(!c&&!sc.byGroup){const m=nameMatch(b.naam);if(m){sc.beer={...m,omschrijving:b.omschrijving||""};sc.fromCat=true;sc.sugg=null;
+    sc.alt=catSuggest([b.naam,b.brouwerij].join(" "),6,true).map(x=>x[1]).filter(i=>S.catalog[i]!==m).slice(0,4);return}}
   if(c){["brouwerij","plaats","land","stijl","abv"].forEach(k=>{if(!b[k])b[k]=c[k]});if(!(b.smaken&&b.smaken.length))b.smaken=c.smaken;sc.fromCat=true;sc.sugg=null}
   else sc.sugg=catSuggest([b.naam,b.brouwerij,b.plaats,b.land].join(" "),5)}
 function suggRow(i){const c=S.catalog[i];if(!c)return "";const pr=priceFor(c);return `<button type="button" class="sugg-row" data-pick="${i}"><span class="thumb ph glassbox mini">${glassSvg(c.stijl)}</span><span class="row-main"><b>${esc(c.naam)}</b><span>${esc(origin(c))}</span><span class="when mono">${esc([c.stijl,c.abv?String(c.abv).replace(".",",")+"%":""].filter(Boolean).join(" · "))}</span></span><span class="mono sugg-p">${pr?"± "+euro((pr.lo+pr.hi)/2):""}</span></button>`}
